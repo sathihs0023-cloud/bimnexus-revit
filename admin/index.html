@@ -74,6 +74,8 @@
   .me small { display: block; font-size: 12px; }
   .av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; flex: none; font-size: 13px; }
   .av.lg { width: 64px; height: 64px; font-size: 22px; }
+  .av.xl { width: 96px; height: 96px; font-size: 32px; }
+  .av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
   main.main { min-width: 0; display: flex; flex-direction: column; }
   .top { display: flex; align-items: center; gap: 10px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
   .top .title { flex: 1; min-width: 160px; }
@@ -342,8 +344,11 @@
         <div class="card">
           <div class="card-h"><h2>Your profile</h2></div>
           <div style="display:flex;gap:16px;align-items:center;margin-bottom:16px">
-            <div class="av lg" id="pAv">?</div>
-            <div><b id="pName" style="font-size:17px">—</b><div class="muted" id="pMail"></div></div>
+            <div class="av xl" id="pAv">?</div>
+            <div style="display:grid;gap:6px"><b id="pName" style="font-size:17px">—</b><div class="muted" id="pMail"></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn" for="pfPic" style="cursor:pointer">Change picture</label><button class="btn ghost danger" id="pfPicDel">Remove</button>
+              <input type="file" id="pfPic" accept="image/png,image/jpeg,image/webp" class="hidden"></div>
+              <span class="msg" id="pfPicMsg"></span></div>
           </div>
           <div class="row">
             <label class="l">Display name<input id="pfName" type="text" maxlength="80"></label>
@@ -412,7 +417,13 @@
   const cmpVer = (a, b) => { const x = ver(a), y = ver(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
   const initials = (s) => (s || '?').replace(/[^A-Za-z0-9 \-_.@]/g, '').split(/[\s\-_.@]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
   const colorOf = (s) => { let n = 0; for (const c of (s || '')) n = (n * 31 + c.charCodeAt(0)) >>> 0; return COLORS[n % COLORS.length]; };
-  const avatar = (label, color, cls) => { const a = h('div', { class: 'av' + (cls ? ' ' + cls : ''), text: initials(label) }); a.style.background = color || colorOf(label); return a; };
+  const okPic = (u) => typeof u === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u);
+  const avatar = (label, color, cls, pic) => {
+    const a = h('div', { class: 'av' + (cls ? ' ' + cls : '') });
+    if (okPic(pic)) a.append(h('img', { src: pic, alt: '' })); else a.textContent = initials(label);
+    a.style.background = color || colorOf(label); return a;
+  };
+  const paintAv = (el, label, color, pic) => { el.replaceChildren(); if (okPic(pic)) el.append(h('img', { src: pic, alt: '' })); else el.textContent = initials(label); el.style.background = color || colorOf(label); };
   const short = (t) => (t || '').split('.').pop();
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
   function toast(msg) { const t = h('div', { class: 'toast', text: msg }); document.body.append(t); setTimeout(() => t.remove(), 2600); }
@@ -831,7 +842,7 @@
     if (ME && ME.legacy) { box.append(h('div', { class: 'empty', text: 'Install the admin update (migration 20261128_02_bimnexus_admin.sql) to manage admins here.' })); return; }
     D.admins.slice().sort((a, b) => (a.email || '').localeCompare(b.email || '')).forEach((a) => {
       const me = ME && a.user_id === ME.id;
-      box.append(h('div', { class: 'li', style: 'align-items:center' }, avatar(a.display_name || a.email, a.color),
+      box.append(h('div', { class: 'li', style: 'align-items:center' }, avatar(a.display_name || a.email, a.color, null, a.avatar),
         h('div', { class: 'grow' }, h('div', null, h('b', { text: a.display_name || a.email || 'Admin', style: 'font-weight:600' }), me ? h('span', { class: 'pill', style: 'margin-left:8px', text: 'you' }) : null),
           h('div', { class: 'muted', style: 'font-size:12.5px', text: [a.job_title, a.email].filter(Boolean).join(' · ') }),
           h('div', { class: 'muted', style: 'font-size:12px', text: 'Last sign-in ' + ago(a.last_login) + ' · admin since ' + fmtDate(a.added_at) })),
@@ -859,12 +870,13 @@
   function renderMe() {
     const name = ME.display_name || (ME.email || '').split('@')[0];
     $('meName').textContent = name; $('meMail').textContent = ME.job_title || ME.email || '';
-    const av = $('meAv'); av.textContent = initials(name); av.style.background = ME.color || colorOf(ME.email);
+    paintAv($('meAv'), name, ME.color || colorOf(ME.email), ME.avatar);
   }
   function renderProfile() {
     if (!ME) return;
     const name = ME.display_name || (ME.email || '').split('@')[0];
-    const av = $('pAv'); av.textContent = initials(name); av.style.background = ME.color || colorOf(ME.email);
+    paintAv($('pAv'), name, pickColor || ME.color || colorOf(ME.email), ME.avatar);
+    show('pfPicDel', okPic(ME.avatar) && !ME.legacy);
     $('pName').textContent = name; $('pMail').textContent = ME.email || '';
     if (document.activeElement !== $('pfName')) $('pfName').value = ME.display_name || '';
     if (document.activeElement !== $('pfTitle')) $('pfTitle').value = ME.job_title || '';
@@ -886,6 +898,31 @@
     Object.assign(ME, { display_name: $('pfName').value.trim() || null, job_title: $('pfTitle').value.trim() || null, color: pickColor });
     m.className = 'msg ok'; m.textContent = 'Saved.'; renderMe(); renderProfile(); load();
   };
+  // profile picture: shrunk in the browser to 160 px JPEG, then saved with the profile
+  $('pfPic').onchange = async () => {
+    const f = $('pfPic').files[0]; $('pfPic').value = '';
+    const m = $('pfPicMsg');
+    if (!f) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { m.className = 'msg err'; m.textContent = 'Use a PNG, JPG or WebP picture.'; return; }
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(f); });
+      const S = 160, c = document.createElement('canvas'); c.width = S; c.height = S;
+      const side = Math.min(img.width, img.height);
+      c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, S, S);
+      URL.revokeObjectURL(img.src);
+      const data = c.toDataURL('image/jpeg', 0.85);
+      await savePic(data);
+    } catch (e) { m.className = 'msg err'; m.textContent = 'This picture could not be read.'; }
+  };
+  $('pfPicDel').onclick = () => savePic(null);
+  async function savePic(data) {
+    const m = $('pfPicMsg');
+    const { data: r, error } = await sb.rpc('bn_admin_save_avatar', { p_avatar: data });
+    if (error) { m.className = 'msg err'; m.textContent = /function/i.test(error.message) ? 'Install migration 03 (profile picture) first.' : error.message; return; }
+    if (!r.ok) { m.className = 'msg err'; m.textContent = r.reason; return; }
+    ME.avatar = data; m.className = 'msg ok'; m.textContent = data ? 'Picture saved.' : 'Picture removed.';
+    renderMe(); renderProfile(); load();
+  }
   $('pfTheme').onchange = () => { applyTheme($('pfTheme').value); store.set('theme', $('pfTheme').value); renderCharts(); };
 
   // ---------------------------------------------------------------- drawer

@@ -1,0 +1,983 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>BIMNEXUS Admin</title>
+<!--
+  BIMNEXUS admin console – who uses BIMNEXUS and which errors they hit.
+  Holds only the PUBLISHABLE key (public by design: it can't read any data). Every row is protected by Row Level
+  Security: data shows only after an email-code sign-in by an account listed in public.bn_admins.
+  Every value from the database is put on the page as text (textContent), never as HTML.
+-->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+  :root {
+    --bg: #F4F7FC; --panel: #FFFFFF; --side: #0F1B33; --side-fg: #C9D5EA; --side-on: #1D2E52; --line: #E1E8F2; --fg: #14213D; --muted: #64748B;
+    --primary: #087CF5; --primary-soft: #E3EEFF; --ok: #15803D; --ok-soft: #E6F6EC; --warn: #B45309; --warn-soft: #FFF4DE;
+    --bad: #C2261B; --bad-soft: #FDECEA; --chart: #087CF5; --chart-2: #94A3B8; --shadow: 0 1px 2px rgba(15, 27, 51, .06), 0 4px 16px rgba(15, 27, 51, .05);
+    --mono: ui-monospace, SFMono-Regular, Consolas, monospace; --r: 12px;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg: #0A1222; --panel: #111C33; --side: #0B1529; --side-fg: #9FB0CC; --side-on: #1A2A4A; --line: #22314F; --fg: #EEF3FA; --muted: #93A3BD;
+    --primary: #3D9BFF; --primary-soft: #16305A; --ok: #4ADE80; --ok-soft: #10301D; --warn: #FBBF24; --warn-soft: #3A2C0B;
+    --bad: #F87171; --bad-soft: #3B1515; --chart: #3D9BFF; --chart-2: #4B5D7D; --shadow: none; } }
+  :root[data-theme="dark"] {
+    --bg: #0A1222; --panel: #111C33; --side: #0B1529; --side-fg: #9FB0CC; --side-on: #1A2A4A; --line: #22314F; --fg: #EEF3FA; --muted: #93A3BD;
+    --primary: #3D9BFF; --primary-soft: #16305A; --ok: #4ADE80; --ok-soft: #10301D; --warn: #FBBF24; --warn-soft: #3A2C0B;
+    --bad: #F87171; --bad-soft: #3B1515; --chart: #3D9BFF; --chart-2: #4B5D7D; --shadow: none; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  h1 { font-size: 22px; margin: 0; font-weight: 600; letter-spacing: -.01em; }
+  h2 { font-size: 15px; margin: 0; font-weight: 600; }
+  /* ---------- buttons, inputs ---------- */
+  .btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 7px 13px; cursor: pointer; white-space: nowrap; }
+  .btn:hover { border-color: var(--primary); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.danger { color: var(--bad); }
+  .btn.ghost { border-color: transparent; background: transparent; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn svg, .nav svg, .ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  input[type=text], input[type=email], input[type=search], select, textarea {
+    border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 8px 11px; width: 100%; outline: none; }
+  input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+  textarea { min-height: 70px; resize: vertical; }
+  label.l { display: grid; gap: 5px; font-size: 12px; color: var(--muted); }
+  /* ---------- login ---------- */
+  .login { min-height: 100%; display: grid; place-items: center; padding: 24px; }
+  .login .card { width: min(400px, 100%); display: grid; gap: 14px; padding: 28px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .02em; }
+  .mark { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #087CF5, #35C5F4); display: grid; place-items: center; color: #fff; font-weight: 800; }
+  .msg { font-size: 13px; min-height: 18px; }
+  .msg.err { color: var(--bad); }
+  .msg.ok { color: var(--ok); }
+  /* ---------- shell ---------- */
+  .shell { display: grid; grid-template-columns: 236px 1fr; min-height: 100%; }
+  aside.side { background: var(--side); color: var(--side-fg); display: flex; flex-direction: column; padding: 16px 12px; position: sticky; top: 0; height: 100vh; }
+  aside.side .brand { color: #fff; padding: 4px 8px 18px; }
+  .nav { display: grid; gap: 2px; }
+  .nav button { display: flex; align-items: center; gap: 11px; width: 100%; border: 0; background: transparent; color: var(--side-fg); padding: 9px 10px; border-radius: 8px; cursor: pointer; text-align: left; }
+  .nav button:hover { background: var(--side-on); color: #fff; }
+  .nav button.on { background: var(--side-on); color: #fff; font-weight: 600; }
+  .nav .badge { margin-left: auto; background: var(--bad); color: #fff; border-radius: 999px; font-size: 11px; padding: 0 7px; font-weight: 600; }
+  .side .sp { flex: 1; }
+  .me { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 10px; cursor: pointer; border: 0; background: transparent; color: var(--side-fg); width: 100%; text-align: left; }
+  .me:hover { background: var(--side-on); }
+  .me b { color: #fff; font-weight: 600; display: block; }
+  .me small { display: block; font-size: 12px; }
+  .av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; flex: none; font-size: 13px; }
+  .av.lg { width: 64px; height: 64px; font-size: 22px; }
+  main.main { min-width: 0; display: flex; flex-direction: column; }
+  .top { display: flex; align-items: center; gap: 10px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+  .top .title { flex: 1; min-width: 160px; }
+  .top .title small { display: block; color: var(--muted); font-size: 12px; }
+  .top input[type=search] { width: 240px; }
+  .menu-btn { display: none; }
+  .content { padding: 20px 24px 40px; display: grid; gap: 16px; max-width: 1400px; width: 100%; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; box-shadow: var(--shadow); min-width: 0; }
+  .card-h { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .card-h h2 { flex: 1; }
+  .grid { display: grid; gap: 16px; }
+  .g-kpi { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+  .g-2 { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+  .g-21 { grid-template-columns: 2fr 1fr; }
+  .kpi .l { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .kpi .v { font-size: 30px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .kpi .s { font-size: 12.5px; color: var(--muted); }
+  .up { color: var(--ok); font-weight: 600; } .down { color: var(--bad); font-weight: 600; }
+  .chart { position: relative; min-height: 200px; }
+  .chart svg { display: block; overflow: visible; }
+  .chart text { font-size: 11px; fill: var(--muted); }
+  .tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.15); border-radius: 8px; padding: 6px 10px; font-size: 12px; white-space: nowrap; z-index: 3; }
+  .bars { display: grid; gap: 8px; }
+  .bar { display: grid; grid-template-columns: minmax(70px, 120px) 1fr 40px; gap: 10px; align-items: center; font-size: 13px; }
+  .bar span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar .t { height: 10px; background: var(--primary-soft); border-radius: 99px; overflow: hidden; }
+  .bar .t i { display: block; height: 100%; background: var(--chart); border-radius: 99px; }
+  .list { display: grid; }
+  .li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .li:last-child { border-bottom: 0; }
+  .li .grow { flex: 1; min-width: 0; }
+  .li .grow div { overflow: hidden; text-overflow: ellipsis; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; flex: none; background: var(--chart-2); }
+  .dot.bad { background: var(--bad); } .dot.warn { background: var(--warn); } .dot.ok { background: var(--ok); } .dot.info { background: var(--primary); }
+  .empty { color: var(--muted); padding: 24px 0; text-align: center; }
+  /* ---------- tables ---------- */
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .toolbar input[type=search] { max-width: 280px; }
+  .toolbar select { width: auto; }
+  .toolbar .sp { flex: 1; }
+  .tw { overflow-x: auto; margin: 0 -18px; padding: 0 18px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 9px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; user-select: none; }
+  th[data-k] { cursor: pointer; }
+  th[data-k]:hover { color: var(--fg); }
+  th.sorted::after { content: " ↓"; } th.sorted.asc::after { content: " ↑"; }
+  td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr.click { cursor: pointer; }
+  tr.click:hover td { background: var(--bg); }
+  .who { display: flex; align-items: center; gap: 10px; }
+  .who .av { width: 30px; height: 30px; font-size: 12px; }
+  .who b { font-weight: 600; display: block; }
+  .who small { color: var(--muted); font-size: 12px; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 12px; white-space: nowrap; background: var(--bg); border: 1px solid var(--line); }
+  .pill.new { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
+  .pill.fixing { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+  .pill.fixed, .pill.latest, .pill.online { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+  .pill.ignored { color: var(--muted); }
+  .pill.old { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+  .spark { display: block; }
+  /* ---------- drawer ---------- */
+  .scrim { position: fixed; inset: 0; background: rgba(5, 10, 20, .35); z-index: 20; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(720px, 100%); background: var(--panel); border-left: 1px solid var(--line); z-index: 21; overflow-y: auto; display: flex; flex-direction: column; }
+  .drawer-h { display: flex; align-items: flex-start; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 1; }
+  .drawer-h .grow { flex: 1; min-width: 0; }
+  .drawer-b { padding: 18px 20px; display: grid; gap: 16px; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .fact { background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+  .fact small { display: block; color: var(--muted); font-size: 11.5px; }
+  .fact b { font-weight: 600; word-break: break-word; }
+  pre { white-space: pre-wrap; word-break: break-word; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-family: var(--mono); font-size: 12px; max-height: 280px; overflow: auto; margin: 6px 0 0; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+  .row > * { flex: 1 1 170px; }
+  .days { display: grid; grid-template-columns: repeat(30, 1fr); gap: 3px; }
+  .days i { aspect-ratio: 1; border-radius: 3px; background: var(--line); }
+  .days i.on { background: var(--chart); }
+  .rep { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .rep + .rep { margin-top: 10px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--fg); color: var(--panel); padding: 9px 16px; border-radius: 8px; z-index: 40; font-size: 13px; }
+  .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+  .swatches button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+  .swatches button.on { border-color: var(--fg); }
+  @media (max-width: 900px) {
+    .shell { grid-template-columns: 1fr; }
+    aside.side { position: fixed; left: 0; top: 0; z-index: 30; width: 250px; transform: translateX(-100%); transition: transform .2s; }
+    aside.side.open { transform: none; }
+    .menu-btn { display: inline-flex; }
+    .g-21 { grid-template-columns: 1fr; }
+    .top input[type=search] { width: 100%; order: 5; }
+    .content { padding: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) { aside.side { transition: none; } }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a5 5 0 0 1 4 6"/></symbol>
+  <symbol id="i-bug" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="13" rx="5"/><path d="M12 7V4M9 4.5l1.5 2.5M15 4.5L13.5 7M3 12h4M17 12h4M4 18l3-2M20 18l-3-2M4 6l3 2.5M20 6l-3 2.5"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.5 8-8 9-4.5-1-8-4.5-8-9V6z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10"/></symbol>
+</svg>
+
+<!-- ===================== sign in ===================== -->
+<section id="loginView" class="login hidden">
+  <div class="card">
+    <div class="brand"><div class="mark">B</div><span>BIMNEXUS Admin</span></div>
+    <div><h1 style="font-size:20px">Sign in</h1><div class="muted">We'll email you a 6-digit code.</div></div>
+    <div id="connBox" class="hidden" style="display:grid;gap:10px">
+      <label class="l">Project URL<input id="cUrl" type="text" placeholder="https://xxxx.supabase.co"></label>
+      <label class="l">Publishable key<input id="cKey" type="text" placeholder="sb_publishable_…" autocomplete="off"></label>
+    </div>
+    <label class="l">Email<input id="lEmail" type="email" autocomplete="email" placeholder="you@example.com"></label>
+    <button class="btn primary" id="lSend" style="justify-content:center">Send code</button>
+    <div id="codeBox" class="hidden" style="display:grid;gap:10px">
+      <label class="l">Code from the email<input id="lCode" type="text" inputmode="numeric" maxlength="10" autocomplete="one-time-code" placeholder="123456"></label>
+      <button class="btn primary" id="lVerify" style="justify-content:center">Sign in</button>
+    </div>
+    <div class="msg" id="lMsg"></div>
+  </div>
+</section>
+
+<section id="noAccess" class="login hidden">
+  <div class="card">
+    <div class="brand"><div class="mark">B</div><span>BIMNEXUS Admin</span></div>
+    <h1 style="font-size:20px">No access</h1>
+    <p class="muted" style="margin:0">This account is not a BIMNEXUS admin. Ask an admin to add you under Team.</p>
+    <button class="btn" id="naOut">Sign out</button>
+  </div>
+</section>
+
+<!-- ===================== console ===================== -->
+<div id="app" class="shell hidden">
+  <aside class="side" id="side">
+    <div class="brand"><div class="mark">B</div><span>BIMNEXUS <span style="font-weight:400;opacity:.7">Admin</span></span></div>
+    <nav class="nav" id="nav">
+      <button data-p="overview" class="on"><svg><use href="#i-home"/></svg>Overview</button>
+      <button data-p="users"><svg><use href="#i-users"/></svg>Users</button>
+      <button data-p="errors"><svg><use href="#i-bug"/></svg>Errors <span class="badge hidden" id="errBadge"></span></button>
+      <button data-p="releases"><svg><use href="#i-box"/></svg>Releases</button>
+      <button data-p="activity"><svg><use href="#i-clock"/></svg>Activity</button>
+      <button data-p="team"><svg><use href="#i-shield"/></svg>Team</button>
+    </nav>
+    <div class="sp"></div>
+    <button class="me" id="meBtn" title="Your profile">
+      <div class="av" id="meAv">?</div>
+      <div style="min-width:0"><b id="meName">—</b><small id="meMail"></small></div>
+    </button>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <button class="btn ghost menu-btn" id="menuBtn" aria-label="Menu"><svg><use href="#i-menu"/></svg></button>
+      <div class="title"><h1 id="pTitle">Overview</h1><small id="pSub"></small></div>
+      <input type="search" id="gSearch" placeholder="Search PC, name, company, error…  ( / )">
+      <label class="muted" style="display:flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" id="auto"> Auto refresh</label>
+      <button class="btn" id="refreshBtn" title="Refresh"><svg><use href="#i-refresh"/></svg><span>Refresh</span></button>
+      <button class="btn ghost" id="themeBtn" title="Light / dark"><svg><use href="#i-moon"/></svg></button>
+    </div>
+
+    <div class="content">
+      <!-- overview -->
+      <section data-page="overview" class="grid">
+        <div class="grid g-kpi">
+          <div class="card kpi"><div class="l">Installs</div><div class="v" id="kInst">—</div><div class="s" id="kInstS"></div></div>
+          <div class="card kpi"><div class="l">Active · last 7 days</div><div class="v" id="kAct">—</div><div class="s" id="kActS"></div></div>
+          <div class="card kpi"><div class="l">Active today</div><div class="v" id="kToday">—</div><div class="s" id="kTodayS"></div></div>
+          <div class="card kpi"><div class="l">On the latest version</div><div class="v" id="kLat">—</div><div class="s" id="kLatS"></div></div>
+          <div class="card kpi"><div class="l">Open errors</div><div class="v" id="kErr">—</div><div class="s" id="kErrS"></div></div>
+        </div>
+        <div class="grid g-21">
+          <div class="card"><div class="card-h"><h2>Active installs per day</h2><span class="muted" style="font-size:12px">last 30 days</span></div><div class="chart" id="cActive"></div></div>
+          <div class="card"><div class="card-h"><h2>Needs attention</h2></div><div class="list" id="attn"></div></div>
+        </div>
+        <div class="grid g-2">
+          <div class="card"><div class="card-h"><h2>Error reports per day</h2><span class="muted" style="font-size:12px">last 30 days</span></div><div class="chart" id="cErr"></div></div>
+          <div class="card"><div class="card-h"><h2>BIMNEXUS versions</h2></div><div class="bars" id="bVer"></div></div>
+          <div class="card"><div class="card-h"><h2>Revit versions</h2></div><div class="bars" id="bRevit"></div></div>
+          <div class="card"><div class="card-h"><h2>Countries</h2></div><div class="bars" id="bCountry"></div></div>
+          <div class="card"><div class="card-h"><h2>Companies</h2></div><div class="bars" id="bCompany"></div></div>
+          <div class="card"><div class="card-h"><h2>Recent activity</h2><button class="btn ghost" data-go="activity">View all</button></div><div class="list" id="recent"></div></div>
+        </div>
+      </section>
+
+      <!-- users -->
+      <section data-page="users" class="hidden">
+        <div class="card">
+          <div class="toolbar">
+            <select id="uFilter"><option value="">All installs</option><option value="1">Active today</option><option value="7">Active in 7 days</option><option value="30">Active in 30 days</option><option value="idle">Not seen for 30 days</option><option value="old">Not on the latest version</option><option value="err">With errors</option></select>
+            <select id="uVer"><option value="">All versions</option></select>
+            <span class="sp"></span><span class="muted" id="uCount" style="font-size:13px"></span>
+            <button class="btn" id="uCsv"><svg><use href="#i-down"/></svg>CSV</button>
+          </div>
+          <div class="tw"><table id="uTable">
+            <thead><tr><th data-k="pc_name">User</th><th data-k="company">Company</th><th data-k="bimnexus_version">BIMNEXUS</th><th data-k="revit_versions">Revit</th><th data-k="country">Country</th><th data-k="_days" class="num">Days active</th><th data-k="_errors" class="num">Errors</th><th data-k="last_seen">Last used</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <!-- errors -->
+      <section data-page="errors" class="hidden">
+        <div class="card">
+          <div class="toolbar">
+            <select id="eFilter"><option value="open">Open (new + fixing)</option><option value="new">New</option><option value="fixing">Fixing</option><option value="fixed">Fixed</option><option value="ignored">Ignored</option><option value="">All</option></select>
+            <select id="eTool"><option value="">All tools</option></select>
+            <select id="eVer"><option value="">All versions</option></select>
+            <span class="sp"></span><span class="muted" id="eCount" style="font-size:13px"></span>
+            <button class="btn" id="eCsv"><svg><use href="#i-down"/></svg>CSV</button>
+          </div>
+          <div class="tw"><table id="eTable">
+            <thead><tr><th data-k="status">Status</th><th data-k="tool">Tool</th><th data-k="error_type">Error</th><th>14 days</th><th data-k="count" class="num">Reports</th><th data-k="installs" class="num">PCs</th><th data-k="last_version">Last version</th><th data-k="last_seen">Last seen</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <!-- releases -->
+      <section data-page="releases" class="hidden">
+        <div class="card">
+          <div class="card-h"><h2>Releases</h2><span class="muted" style="font-size:12px">GitHub downloads and how many installs run each version</span></div>
+          <div class="tw"><table id="rTable">
+            <thead><tr><th>Version</th><th>Released</th><th class="num">Setup downloads</th><th class="num">Installs on it</th><th class="num">Open errors</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <!-- activity -->
+      <section data-page="activity" class="hidden">
+        <div class="card">
+          <div class="toolbar">
+            <select id="aFilter"><option value="">Everything</option><option value="error">Errors</option><option value="install">Users</option><option value="admin">Admins and sign-ins</option></select>
+            <span class="sp"></span><span class="muted" id="aCount" style="font-size:13px"></span>
+          </div>
+          <div class="list" id="aList"></div>
+        </div>
+      </section>
+
+      <!-- team -->
+      <section data-page="team" class="hidden grid g-21">
+        <div class="card">
+          <div class="card-h"><h2>Admins</h2><span class="muted" style="font-size:12px">Only these accounts can open this page</span></div>
+          <div class="list" id="tList"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h2>Add an admin</h2></div>
+          <p class="muted" style="margin:0 0 10px;font-size:13px">The person needs a Supabase account (Authentication ▸ Users). They sign in here with an email code.</p>
+          <label class="l">Email<input id="tEmail" type="email" placeholder="colleague@example.com"></label>
+          <div style="margin-top:10px"><button class="btn primary" id="tAdd">Add admin</button></div>
+          <div class="msg" id="tMsg" style="margin-top:8px"></div>
+        </div>
+      </section>
+
+      <!-- profile -->
+      <section data-page="profile" class="hidden grid g-21">
+        <div class="card">
+          <div class="card-h"><h2>Your profile</h2></div>
+          <div style="display:flex;gap:16px;align-items:center;margin-bottom:16px">
+            <div class="av lg" id="pAv">?</div>
+            <div><b id="pName" style="font-size:17px">—</b><div class="muted" id="pMail"></div></div>
+          </div>
+          <div class="row">
+            <label class="l">Display name<input id="pfName" type="text" maxlength="80"></label>
+            <label class="l">Job title<input id="pfTitle" type="text" maxlength="80" placeholder="e.g. BIM Manager"></label>
+          </div>
+          <div class="l" style="margin-top:12px">Colour<div class="swatches" id="pfColors"></div></div>
+          <div style="margin-top:16px;display:flex;gap:8px;align-items:center"><button class="btn primary" id="pfSave">Save profile</button><span class="msg" id="pfMsg"></span></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h2>Account</h2></div>
+          <div class="facts" id="pFacts"></div>
+          <div style="margin-top:16px;display:grid;gap:10px">
+            <label class="l">Theme<select id="pfTheme"><option value="">Same as Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+            <button class="btn danger" id="pfOut"><svg><use href="#i-out"/></svg>Sign out</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="scrim hidden" id="scrim"></div>
+<aside class="drawer hidden" id="drawer" aria-label="Details">
+  <div class="drawer-h"><div class="grow" id="dHead"></div><button class="btn ghost" id="dClose" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+  <div class="drawer-b" id="dBody"></div>
+</aside>
+
+<script>
+(() => {
+  'use strict';
+  // BIMNEXUS Cloud: project URL + publishable key (no secret). Leave empty to type them once on the sign-in page.
+  const BUILT_IN = { url: 'https://ysivimluphavmqtqyofm.supabase.co', key: 'sb_publishable_oueHiQ9ff5GptaetLY5zng_M41Lv6Lk' };
+  const REPO = 'sathihs0023-cloud/bimnexus-revit';
+  const COLORS = ['#087CF5', '#7C3AED', '#0EA5A4', '#16A34A', '#EA580C', '#DB2777', '#475569'];
+  const DAY = 86400000;
+
+  // ---------------------------------------------------------------- helpers
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get(k) { try { return localStorage.getItem('bnx.admin.' + k); } catch (e) { return null; } },
+    set(k, v) { try { if (v == null || v === '') localStorage.removeItem('bnx.admin.' + k); else localStorage.setItem('bnx.admin.' + k, v); } catch (e) { } }
+  };
+  function h(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    if (attrs) for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'style') e.style.cssText = v;
+      else e.setAttribute(k, v);
+    }
+    for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    return e;
+  }
+  const svgEl = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); return e; };
+  const show = (el, on) => (typeof el === 'string' ? $(el) : el).classList.toggle('hidden', !on);
+  const fmtDate = (s) => s ? new Date(s).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  const fmtTime = (s) => s ? new Date(s).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+  const ago = (s) => {
+    if (!s) return '—';
+    const m = (Date.now() - new Date(s).getTime()) / 60000;
+    if (m < 1) return 'just now'; if (m < 60) return Math.round(m) + ' min ago'; if (m < 1440) return Math.round(m / 60) + ' h ago';
+    const d = Math.round(m / 1440); return d === 1 ? 'yesterday' : d < 60 ? d + ' days ago' : fmtDate(s);
+  };
+  const dayKey = (t) => new Date(t).toISOString().slice(0, 10);
+  const ver = (v) => (v || '').replace(/[^0-9.]/g, '').split('.').map((x) => parseInt(x, 10) || 0);
+  const cmpVer = (a, b) => { const x = ver(a), y = ver(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
+  const initials = (s) => (s || '?').replace(/[^A-Za-z0-9 \-_.@]/g, '').split(/[\s\-_.@]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
+  const colorOf = (s) => { let n = 0; for (const c of (s || '')) n = (n * 31 + c.charCodeAt(0)) >>> 0; return COLORS[n % COLORS.length]; };
+  const avatar = (label, color, cls) => { const a = h('div', { class: 'av' + (cls ? ' ' + cls : ''), text: initials(label) }); a.style.background = color || colorOf(label); return a; };
+  const short = (t) => (t || '').split('.').pop();
+  const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+  function toast(msg) { const t = h('div', { class: 'toast', text: msg }); document.body.append(t); setTimeout(() => t.remove(), 2600); }
+  function csv(name, head, rows) {
+    const q = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const text = [head.map(q).join(',')].concat(rows.map((r) => r.map(q).join(','))).join('\n');
+    const a = h('a', { href: URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })), download: name });
+    document.body.append(a); a.click(); a.remove();
+  }
+
+  // theme
+  const applyTheme = (t) => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
+  applyTheme(store.get('theme'));
+  const isDark = () => document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  $('themeBtn').onclick = () => { const t = isDark() ? 'light' : 'dark'; applyTheme(t); store.set('theme', t); $('pfTheme').value = t; renderCharts(); };
+
+  // ---------------------------------------------------------------- sign in
+  let sb = null, ME = null;
+  const D = { installs: [], days: [], groups: [], reports: [], audit: [], admins: [], releases: null, latest: null };
+
+  function start() {
+    const url = BUILT_IN.url || store.get('url'), key = BUILT_IN.key || store.get('key');
+    if (!url || !key) { show('connBox', true); showLogin(); return; }
+    connect(url, key);
+    sb.auth.getSession().then(({ data }) => data.session ? afterLogin(data.session) : showLogin());
+  }
+  function connect(url, key) {
+    sb = window.supabase.createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+    sb.auth.onAuthStateChange((ev, session) => {
+      if (ev === 'SIGNED_IN' && session && !ME) { history.replaceState(null, '', location.pathname); afterLogin(session); }
+    });
+  }
+  function showLogin() { show('loginView', true); show('app', false); show('noAccess', false); setTimeout(() => $('lEmail').focus(), 50); }
+  const lMsg = (t, cls) => { $('lMsg').textContent = t; $('lMsg').className = 'msg' + (cls ? ' ' + cls : ''); };
+
+  $('lSend').onclick = async () => {
+    const email = $('lEmail').value.trim();
+    if (!email) { lMsg('Type your email.', 'err'); return; }
+    if (!sb) {
+      const url = $('cUrl').value.trim().replace(/\/+$/, ''), key = $('cKey').value.trim();
+      if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)) { lMsg('The URL looks like https://xxxx.supabase.co', 'err'); return; }
+      if (!key || /^sb_secret_/i.test(key) || /service_role/i.test(key)) { lMsg('Paste the publishable key (never a secret key).', 'err'); return; }
+      store.set('url', url); store.set('key', key); connect(url, key);
+    }
+    $('lSend').disabled = true; lMsg('Sending…');
+    const redirect = location.protocol === 'https:' ? location.origin + location.pathname : undefined;
+    const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: redirect } });
+    $('lSend').disabled = false;
+    if (error) { lMsg(/signups not allowed/i.test(error.message) ? 'This email has no account. Ask an admin.' : error.message, 'err'); return; }
+    store.set('email', email);
+    lMsg('Sent. Type the code from the email (or click its sign-in link).', 'ok');
+    show('codeBox', true); $('lCode').focus();
+  };
+  $('lEmail').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('lSend').click(); });
+  $('lCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('lVerify').click(); });
+  $('lVerify').onclick = async () => {
+    const email = $('lEmail').value.trim(), token = $('lCode').value.trim();
+    if (!token) return;
+    $('lVerify').disabled = true;
+    const { data, error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
+    $('lVerify').disabled = false;
+    if (error) { lMsg(error.message, 'err'); return; }
+    $('lCode').value = ''; afterLogin(data.session);
+  };
+  const signOut = async () => { await sb.auth.signOut(); location.reload(); };
+  $('naOut').onclick = signOut; $('pfOut').onclick = signOut;
+
+  async function afterLogin(session) {
+    if (ME) return;
+    show('loginView', false);
+    // the profile function exists after the second migration; fall back to the simple admin check before it
+    let me = null;
+    const r = await sb.rpc('bn_admin_me');
+    if (!r.error) me = r.data;
+    else {
+      const a = await sb.rpc('bn_is_telemetry_admin');
+      me = { admin: a.data === true, email: session.user.email, legacy: true };
+    }
+    if (!me || !me.admin) { show('noAccess', true); return; }
+    ME = Object.assign({ email: session.user.email }, me, { id: session.user.id });
+    renderMe();
+    show('app', true);
+    go(location.hash.replace('#', '') || 'overview');
+    load();
+  }
+
+  // ---------------------------------------------------------------- data
+  async function all(table, cols, opts) {
+    const out = []; const page = 1000;
+    for (let from = 0; from < 100000; from += page) {
+      let q = sb.from(table).select(cols).range(from, from + page - 1);
+      if (opts && opts.order) q = q.order(opts.order, { ascending: false });
+      if (opts && opts.gte) q = q.gte(opts.gte[0], opts.gte[1]);
+      const { data, error } = await q;
+      if (error) { if (opts && opts.optional) return []; throw error; }
+      out.push(...data);
+      if (data.length < page) break;
+    }
+    return out;
+  }
+  let loading = false;
+  async function load() {
+    if (loading) return; loading = true;
+    $('refreshBtn').disabled = true;
+    try {
+      const since60 = dayKey(Date.now() - 60 * DAY), since60t = new Date(Date.now() - 60 * DAY).toISOString();
+      const [installs, groups, reports, days, audit, admins] = await Promise.all([
+        all('bn_installs', '*', { order: 'last_seen' }),
+        all('bn_error_groups', '*', { order: 'last_seen' }),
+        all('bn_error_reports', 'id,group_id,install_id,created_at,bimnexus_version', { gte: ['created_at', since60t] }),
+        all('bn_install_days', 'install_id,day', { gte: ['day', since60] }),
+        (async () => { const r = await sb.from('bn_admin_audit').select('*').order('at', { ascending: false }).limit(300); return r.error ? [] : (r.data || []); })(),
+        all('bn_admins', '*', { optional: true })
+      ]);
+      Object.assign(D, { installs, groups, reports, days, audit, admins });
+      const per = {}, act = {};
+      reports.forEach((r) => { if (r.install_id) per[r.install_id] = (per[r.install_id] || 0) + 1; });
+      days.forEach((d) => { act[d.install_id] = (act[d.install_id] || 0) + 1; });
+      installs.forEach((i) => { i._errors = per[i.install_id] || 0; i._days = act[i.install_id] || 0; i._label = i.user_name || i.pc_name || 'Unknown PC'; });
+      if (!D.releases) await loadReleases();
+      D.latest = (D.releases && D.releases[0] && D.releases[0].v) || installs.map((i) => i.bimnexus_version).filter(Boolean).sort(cmpVer).pop() || null;
+      fillFilters(); renderAll();
+      $('pSub').textContent = 'Updated ' + new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    } catch (e) {
+      toast('Could not load: ' + (e.message || e));
+    } finally { loading = false; $('refreshBtn').disabled = false; }
+  }
+  async function loadReleases() {
+    try {
+      const r = await fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=50');
+      if (!r.ok) return;
+      D.releases = (await r.json()).filter((x) => !x.draft).map((x) => ({
+        v: (x.tag_name || '').replace(/^v/, ''), date: x.published_at, url: x.html_url,
+        dl: (x.assets || []).filter((a) => /\.exe$/i.test(a.name)).reduce((s, a) => s + a.download_count, 0)
+      })).sort((a, b) => cmpVer(b.v, a.v));
+    } catch (e) { D.releases = null; }
+  }
+
+  // ---------------------------------------------------------------- navigation
+  const TITLES = { overview: 'Overview', users: 'Users', errors: 'Errors', releases: 'Releases', activity: 'Activity', team: 'Team', profile: 'Profile' };
+  function go(p) {
+    if (!TITLES[p]) p = 'overview';
+    document.querySelectorAll('[data-page]').forEach((s) => show(s, s.dataset.page === p));
+    document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.p === p));
+    $('pTitle').textContent = TITLES[p];
+    if (location.hash !== '#' + p) history.replaceState(null, '', '#' + p);
+    $('side').classList.remove('open');
+    if (p === 'overview') renderCharts();
+  }
+  document.querySelectorAll('#nav button').forEach((b) => b.onclick = () => go(b.dataset.p));
+  document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go); });
+  $('meBtn').onclick = () => go('profile');
+  $('menuBtn').onclick = () => $('side').classList.toggle('open');
+  $('refreshBtn').onclick = () => load();
+  let timer = null;
+  $('auto').checked = store.get('auto') === '1';
+  const setAuto = () => { clearInterval(timer); timer = $('auto').checked ? setInterval(() => { if (!document.hidden && $('drawer').classList.contains('hidden')) load(); }, 60000) : null; store.set('auto', $('auto').checked ? '1' : ''); };
+  $('auto').onchange = setAuto; setAuto();
+  document.addEventListener('keydown', (e) => {
+    if (e.key === '/' && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); $('gSearch').focus(); }
+    if (e.key === 'Escape') closeDrawer();
+  });
+  $('gSearch').addEventListener('input', () => {
+    const q = $('gSearch').value.trim();
+    const page = document.querySelector('#nav button.on').dataset.p;
+    if (q && page !== 'users' && page !== 'errors') go(D.groups.some((g) => match(g, q, ['tool', 'error_type', 'message'])) && !D.installs.some((i) => match(i, q, ['pc_name', 'user_name', 'company'])) ? 'errors' : 'users');
+    renderUsers(); renderErrors();
+  });
+  const match = (o, q, keys) => !q || keys.some((k) => (o[k] || '').toString().toLowerCase().includes(q.toLowerCase()));
+
+  function renderAll() {
+    renderOverview(); renderUsers(); renderErrors(); renderReleases(); renderActivity(); renderTeam(); renderProfile();
+    const open = D.groups.filter((g) => g.status === 'new').length;
+    $('errBadge').textContent = open; show('errBadge', open > 0);
+  }
+
+  // ---------------------------------------------------------------- overview
+  const isActive = (i, n) => i.last_seen && Date.now() - new Date(i.last_seen).getTime() <= n * DAY;
+  function delta(el, now, before, goodUp) {
+    el.replaceChildren();
+    if (!before && !now) { el.textContent = 'no data yet'; return; }
+    const d = now - before;
+    const span = h('span', { class: d === 0 ? '' : (d > 0) === goodUp ? 'up' : 'down', text: (d > 0 ? '▲ ' : d < 0 ? '▼ ' : '') + Math.abs(d) });
+    el.append(span, ' vs the 7 days before');
+  }
+  function renderOverview() {
+    const I = D.installs, now = Date.now();
+    const today = dayKey(now);
+    const actSet = (from, to) => new Set(D.days.filter((d) => d.day > dayKey(now - from * DAY) && d.day <= dayKey(now - to * DAY)).map((d) => d.install_id)).size;
+    $('kInst').textContent = I.length;
+    const newWeek = I.filter((i) => now - new Date(i.first_seen).getTime() <= 7 * DAY).length;
+    $('kInstS').textContent = newWeek + ' new this week · ' + I.filter((i) => i.user_name || i.company).length + ' with a name';
+    const a7 = actSet(7, 0), p7 = actSet(14, 7);
+    $('kAct').textContent = a7; delta($('kActS'), a7, p7, true);
+    const t = new Set(D.days.filter((d) => d.day === today).map((d) => d.install_id)).size;
+    $('kToday').textContent = t; $('kTodayS').textContent = pct(t, I.length) + '% of all installs';
+    const onLat = D.latest ? I.filter((i) => cmpVer(i.bimnexus_version, D.latest) >= 0).length : 0;
+    $('kLat').textContent = I.length ? pct(onLat, I.length) + '%' : '—';
+    $('kLatS').textContent = D.latest ? 'v' + D.latest + ' · ' + onLat + ' of ' + I.length : 'latest version unknown';
+    const open = D.groups.filter((g) => g.status === 'new' || g.status === 'fixing');
+    $('kErr').textContent = open.length;
+    const r7 = D.reports.filter((r) => now - new Date(r.created_at).getTime() <= 7 * DAY).length, rp = D.reports.filter((r) => { const a = now - new Date(r.created_at).getTime(); return a > 7 * DAY && a <= 14 * DAY; }).length;
+    delta($('kErrS'), r7, rp, false); $('kErrS').prepend(h('span', { text: r7 + ' reports · ' }));
+
+    // needs attention
+    const at = $('attn'); at.replaceChildren();
+    const items = [];
+    const fresh = D.groups.filter((g) => g.status === 'new' && now - new Date(g.first_seen).getTime() < DAY);
+    if (fresh.length) items.push(['bad', fresh.length + ' new error' + (fresh.length > 1 ? 's' : '') + ' in the last 24 h', fresh.map((g) => g.tool).slice(0, 3).join(', '), () => { $('eFilter').value = 'new'; go('errors'); renderErrors(); }]);
+    const wide = open.filter((g) => g.installs >= 3).sort((a, b) => b.installs - a.installs)[0];
+    if (wide) items.push(['bad', wide.tool + ' fails on ' + wide.installs + ' PCs', short(wide.error_type), () => openGroup(wide)]);
+    const reopened = D.audit.filter((a) => a.action === 'error.status' && a.detail && a.detail.to === 'new' && a.detail.from === 'fixed').length;
+    if (reopened) items.push(['warn', reopened + ' fixed error' + (reopened > 1 ? 's' : '') + ' came back', 'reported again from the fixed version', () => { $('eFilter').value = 'new'; go('errors'); renderErrors(); }]);
+    const old = D.latest ? I.filter((i) => cmpVer(i.bimnexus_version, D.latest) < 0 && isActive(i, 30)).length : 0;
+    if (old) items.push(['warn', old + ' active install' + (old > 1 ? 's' : '') + ' not on v' + D.latest, 'they miss the latest fixes', () => { $('uFilter').value = 'old'; go('users'); renderUsers(); }]);
+    const idle = I.filter((i) => !isActive(i, 30)).length;
+    if (idle) items.push(['', idle + ' install' + (idle > 1 ? 's' : '') + ' not seen for 30 days', 'uninstalled or not using BIMNEXUS', () => { $('uFilter').value = 'idle'; go('users'); renderUsers(); }]);
+    if (!items.length) at.append(h('div', { class: 'empty', text: I.length ? 'All good – nothing needs attention.' : 'No data yet. Installs appear once BIMNEXUS 1.57+ runs with reports on.' }));
+    items.forEach(([tone, a, b, fn]) => at.append(h('div', { class: 'li', style: 'cursor:pointer', onclick: fn }, h('i', { class: 'dot ' + tone }), h('div', { class: 'grow' }, h('div', { text: a, style: 'font-weight:600' }), h('div', { class: 'muted', text: b, style: 'font-size:12.5px' })))));
+
+    // bars
+    const count = (f) => { const m = {}; I.forEach((i) => f(i).forEach((k) => { if (k) m[k] = (m[k] || 0) + 1; })); return m; };
+    bars($('bVer'), count((i) => [i.bimnexus_version || '?']), (a, b) => cmpVer(b[0], a[0]));
+    bars($('bRevit'), count((i) => (i.revit_versions || '?').split(/,\s*/)), (a, b) => b[0].localeCompare(a[0]));
+    bars($('bCountry'), count((i) => [i.country || '?']));
+    bars($('bCompany'), count((i) => [i.company || '(not given)']));
+    // recent activity
+    const rc = $('recent'); rc.replaceChildren();
+    const ev = D.audit.filter((a) => a.action !== 'admin.login').slice(0, 7);
+    if (!ev.length) rc.append(h('div', { class: 'empty', text: 'Nothing yet.' }));
+    ev.forEach((a) => rc.append(activityItem(a)));
+    renderCharts();
+  }
+  function bars(box, map, sort) {
+    box.replaceChildren();
+    let rows = Object.entries(map); rows.sort(sort || ((a, b) => b[1] - a[1])); rows = rows.slice(0, 7);
+    if (!rows.length) { box.append(h('div', { class: 'empty', text: 'No data yet.' })); return; }
+    const top = Math.max(...rows.map((r) => r[1]));
+    rows.forEach(([k, v]) => { const i = h('i'); i.style.width = (v / top * 100) + '%'; box.append(h('div', { class: 'bar' }, h('span', { text: k, title: k }), h('div', { class: 't' }, i), h('span', { class: 'num', text: v }))); });
+  }
+
+  // line / bar charts (SVG, sized from the box)
+  function series(list, key) { const m = {}; list.forEach((x) => { const k = key(x); m[k] = (m[k] || 0) + 1; }); const out = []; for (let k = 29; k >= 0; k--) { const d = dayKey(Date.now() - k * DAY); out.push([d, m[d] || 0]); } return out; }
+  function renderCharts() {
+    if ($('cActive').offsetParent === null) return;
+    const act = {}; D.days.forEach((d) => { act[d.day] = (act[d.day] || 0) + 1; });
+    const s1 = []; for (let k = 29; k >= 0; k--) { const d = dayKey(Date.now() - k * DAY); s1.push([d, act[d] || 0]); }
+    lineChart($('cActive'), s1, 'installs');
+    barChart($('cErr'), series(D.reports, (r) => dayKey(r.created_at)), 'reports');
+  }
+  function frame(box, data) {
+    box.replaceChildren();
+    const W = Math.max(260, box.clientWidth), H = 200, m = { t: 12, r: 10, b: 24, l: 30 };
+    const max = Math.max(1, ...data.map((d) => d[1]));
+    const svg = svgEl('svg', { width: W, height: H, role: 'img' });
+    const y = (v) => H - m.b - (v / max) * (H - m.t - m.b);
+    [0, .5, 1].forEach((f) => { const v = Math.round(max * f); svg.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: 'var(--line)' })); const t = svgEl('text', { x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end' }); t.textContent = v; svg.append(t); });
+    [0, Math.floor(data.length / 2), data.length - 1].forEach((i) => { const t = svgEl('text', { x: m.l + i * (W - m.l - m.r) / (data.length - 1), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === data.length - 1 ? 'end' : 'middle' }); t.textContent = new Date(data[i][0]).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); svg.append(t); });
+    box.append(svg);
+    const tip = h('div', { class: 'tip hidden' }); box.append(tip);
+    return { svg, W, H, m, y, tip, x: (i) => m.l + i * (W - m.l - m.r) / (data.length - 1) };
+  }
+  function hover(f, data, label) {
+    const r = svgEl('rect', { x: f.m.l, y: f.m.t, width: f.W - f.m.l - f.m.r, height: f.H - f.m.t - f.m.b, fill: 'transparent' });
+    r.addEventListener('pointermove', (e) => {
+      const bx = f.svg.getBoundingClientRect(); const i = Math.max(0, Math.min(data.length - 1, Math.round((e.clientX - bx.left - f.m.l) / ((f.W - f.m.l - f.m.r) / (data.length - 1)))));
+      f.tip.replaceChildren(h('b', { text: data[i][1] + ' ' + label }), h('div', { class: 'muted', text: new Date(data[i][0]).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) }));
+      show(f.tip, true); f.tip.style.left = Math.min(f.W - 120, Math.max(0, f.x(i) - 50)) + 'px'; f.tip.style.top = Math.max(0, f.y(data[i][1]) - 52) + 'px';
+    });
+    r.addEventListener('pointerleave', () => show(f.tip, false));
+    f.svg.append(r);
+  }
+  function lineChart(box, data, label) {
+    const f = frame(box, data);
+    const pts = data.map((d, i) => f.x(i) + ',' + f.y(d[1])).join(' ');
+    f.svg.append(svgEl('polygon', { points: f.x(0) + ',' + f.y(0) + ' ' + pts + ' ' + f.x(data.length - 1) + ',' + f.y(0), fill: 'var(--chart)', opacity: '.12' }));
+    f.svg.append(svgEl('polyline', { points: pts, fill: 'none', stroke: 'var(--chart)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+    const l = data[data.length - 1]; f.svg.append(svgEl('circle', { cx: f.x(data.length - 1), cy: f.y(l[1]), r: 4, fill: 'var(--chart)' }));
+    hover(f, data, label);
+  }
+  function barChart(box, data, label) {
+    const f = frame(box, data); const bw = Math.max(2, (f.W - f.m.l - f.m.r) / data.length * .62);
+    data.forEach((d, i) => f.svg.append(svgEl('rect', { x: f.x(i) - bw / 2, y: f.y(d[1]), width: bw, height: Math.max(0, f.y(0) - f.y(d[1])), rx: 2, fill: d[1] ? 'var(--bad)' : 'var(--line)', opacity: d[1] ? '.8' : '1' })));
+    hover(f, data, label);
+  }
+  function spark(values) {
+    const W = 90, Hh = 24, max = Math.max(1, ...values); const s = svgEl('svg', { width: W, height: Hh, class: 'spark' });
+    const bw = W / values.length;
+    values.forEach((v, i) => s.append(svgEl('rect', { x: i * bw + .5, y: Hh - (v / max) * Hh, width: Math.max(1, bw - 1.5), height: Math.max(v ? 2 : 1, (v / max) * Hh), rx: 1, fill: v ? 'var(--bad)' : 'var(--line)' })));
+    return s;
+  }
+  window.addEventListener('resize', () => { clearTimeout(window._rz); window._rz = setTimeout(renderCharts, 150); });
+
+  // ---------------------------------------------------------------- tables
+  const SORT = { users: { k: 'last_seen', d: -1 }, errors: { k: 'last_seen', d: -1 } };
+  function sortRows(rows, s) {
+    return rows.slice().sort((a, b) => {
+      const x = a[s.k], y = b[s.k];
+      if (s.k === 'bimnexus_version' || s.k === 'last_version') return cmpVer(x, y) * s.d;
+      if (typeof x === 'number' || typeof y === 'number') return ((x || 0) - (y || 0)) * s.d;
+      return String(x || '').localeCompare(String(y || '')) * s.d;
+    });
+  }
+  function sortable(tableId, key, render) {
+    $(tableId).querySelectorAll('th[data-k]').forEach((th) => th.onclick = () => {
+      const s = SORT[key]; if (s.k === th.dataset.k) s.d = -s.d; else { s.k = th.dataset.k; s.d = -1; } render();
+    });
+  }
+  function markSort(tableId, s) { $(tableId).querySelectorAll('th[data-k]').forEach((th) => { th.classList.toggle('sorted', th.dataset.k === s.k); th.classList.toggle('asc', th.dataset.k === s.k && s.d > 0); }); }
+  function fillSelect(sel, values, label) { const cur = sel.value; sel.replaceChildren(h('option', { value: '', text: label })); values.forEach((v) => sel.append(h('option', { value: v, text: v }))); sel.value = values.includes(cur) ? cur : ''; }
+  function fillFilters() {
+    fillSelect($('uVer'), [...new Set(D.installs.map((i) => i.bimnexus_version).filter(Boolean))].sort((a, b) => cmpVer(b, a)), 'All versions');
+    fillSelect($('eTool'), [...new Set(D.groups.map((g) => g.tool).filter(Boolean))].sort(), 'All tools');
+    fillSelect($('eVer'), [...new Set(D.groups.flatMap((g) => g.versions || []))].sort((a, b) => cmpVer(b, a)), 'All versions');
+  }
+
+  function usersRows() {
+    const q = $('gSearch').value.trim(), f = $('uFilter').value, v = $('uVer').value;
+    let rows = D.installs.filter((i) => match(i, q, ['pc_name', 'user_name', 'company', 'note', 'country']));
+    if (f === '1' || f === '7' || f === '30') rows = rows.filter((i) => isActive(i, +f));
+    if (f === 'idle') rows = rows.filter((i) => !isActive(i, 30));
+    if (f === 'old' && D.latest) rows = rows.filter((i) => cmpVer(i.bimnexus_version, D.latest) < 0);
+    if (f === 'err') rows = rows.filter((i) => i._errors > 0);
+    if (v) rows = rows.filter((i) => i.bimnexus_version === v);
+    return sortRows(rows, SORT.users);
+  }
+  function renderUsers() {
+    const rows = usersRows(), tb = $('uTable').tBodies[0]; tb.replaceChildren(); markSort('uTable', SORT.users);
+    $('uCount').textContent = rows.length + ' of ' + D.installs.length;
+    rows.forEach((i) => {
+      const online = isActive(i, 1);
+      tb.append(h('tr', { class: 'click', onclick: () => openInstall(i) },
+        h('td', null, h('div', { class: 'who' }, avatar(i._label), h('div', null, h('b', { text: i.user_name || i.pc_name || 'Unknown PC' }), h('small', { class: 'mono', text: i.user_name ? i.pc_name || '' : (i.note || '') })))),
+        h('td', { text: i.company || '—' }),
+        h('td', null, h('span', { class: 'pill ' + (D.latest && cmpVer(i.bimnexus_version, D.latest) < 0 ? 'old' : 'latest'), text: i.bimnexus_version || '?' })),
+        h('td', { text: i.revit_versions || '—' }), h('td', { text: i.country || '—' }),
+        h('td', { class: 'num', text: i._days }), h('td', { class: 'num', text: i._errors }),
+        h('td', null, online ? h('span', { class: 'pill online', text: '● ' + ago(i.last_seen) }) : h('span', { text: ago(i.last_seen), title: fmtTime(i.last_seen) }))));
+    });
+    if (!rows.length) tb.append(h('tr', null, h('td', { colspan: 8, class: 'empty', text: D.installs.length ? 'No install matches.' : 'No installs yet. They appear once BIMNEXUS 1.57+ runs with reports on.' })));
+  }
+  ['uFilter', 'uVer'].forEach((id) => $(id).addEventListener('change', renderUsers));
+  sortable('uTable', 'users', renderUsers);
+  $('uCsv').onclick = () => csv('bimnexus-users.csv', ['PC name', 'Name', 'Company', 'BIMNEXUS', 'Revit', 'Windows', 'Country', 'First seen', 'Last used', 'Days active (60)', 'Errors (60)', 'Note'],
+    usersRows().map((i) => [i.pc_name, i.user_name, i.company, i.bimnexus_version, i.revit_versions, i.windows_version, i.country, i.first_seen, i.last_seen, i._days, i._errors, i.note]));
+
+  function errorRows() {
+    const q = $('gSearch').value.trim(), f = $('eFilter').value, t = $('eTool').value, v = $('eVer').value;
+    let rows = D.groups.filter((g) => match(g, q, ['tool', 'error_type', 'message', 'admin_note']));
+    if (f === 'open') rows = rows.filter((g) => g.status === 'new' || g.status === 'fixing'); else if (f) rows = rows.filter((g) => g.status === f);
+    if (t) rows = rows.filter((g) => g.tool === t);
+    if (v) rows = rows.filter((g) => (g.versions || []).includes(v));
+    return sortRows(rows, SORT.errors);
+  }
+  function trend(g, n) { const m = {}; D.reports.forEach((r) => { if (r.group_id === g.id) { const k = dayKey(r.created_at); m[k] = (m[k] || 0) + 1; } }); const out = []; for (let k = n - 1; k >= 0; k--) out.push(m[dayKey(Date.now() - k * DAY)] || 0); return out; }
+  function renderErrors() {
+    const rows = errorRows(), tb = $('eTable').tBodies[0]; tb.replaceChildren(); markSort('eTable', SORT.errors);
+    $('eCount').textContent = rows.length + ' groups · ' + rows.reduce((s, g) => s + g.count, 0) + ' reports';
+    rows.forEach((g) => tb.append(h('tr', { class: 'click', onclick: () => openGroup(g) },
+      h('td', null, h('span', { class: 'pill ' + g.status, text: g.status + (g.status === 'fixed' && g.fixed_in ? ' · ' + g.fixed_in : '') })),
+      h('td', null, h('b', { text: g.tool || '—', style: 'font-weight:600' }), h('div', { class: 'muted', style: 'font-size:12px;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: g.message || '' })),
+      h('td', { class: 'mono', text: short(g.error_type) || '—' }),
+      h('td', null, spark(trend(g, 14))),
+      h('td', { class: 'num', text: g.count }), h('td', { class: 'num', text: g.installs }),
+      h('td', { text: g.last_version || '—' }), h('td', { text: ago(g.last_seen), title: fmtTime(g.last_seen) }))));
+    if (!rows.length) tb.append(h('tr', null, h('td', { colspan: 8, class: 'empty', text: D.groups.length ? 'No error here.' : 'No errors reported yet.' })));
+  }
+  ['eFilter', 'eTool', 'eVer'].forEach((id) => $(id).addEventListener('change', renderErrors));
+  sortable('eTable', 'errors', renderErrors);
+  $('eCsv').onclick = () => csv('bimnexus-errors.csv', ['ID', 'Status', 'Fixed in', 'Tool', 'Error', 'Message', 'Reports', 'PCs', 'Versions', 'First seen', 'Last seen', 'Note'],
+    errorRows().map((g) => [g.id, g.status, g.fixed_in, g.tool, g.error_type, g.message, g.count, g.installs, (g.versions || []).join(' '), g.first_seen, g.last_seen, g.admin_note]));
+
+  // ---------------------------------------------------------------- releases
+  function renderReleases() {
+    const tb = $('rTable').tBodies[0]; tb.replaceChildren();
+    const inst = {}; D.installs.forEach((i) => { inst[i.bimnexus_version] = (inst[i.bimnexus_version] || 0) + 1; });
+    const errs = {}; D.groups.filter((g) => g.status === 'new' || g.status === 'fixing').forEach((g) => (g.versions || []).forEach((v) => { errs[v] = (errs[v] || 0) + 1; }));
+    const list = D.releases || [];
+    list.forEach((r, i) => tb.append(h('tr', null,
+      h('td', null, h('b', { text: 'v' + r.v, style: 'font-weight:600' }), i === 0 ? h('span', { class: 'pill latest', style: 'margin-left:8px', text: 'latest' }) : null),
+      h('td', { text: fmtDate(r.date) }), h('td', { class: 'num', text: r.dl }), h('td', { class: 'num', text: inst[r.v] || 0 }),
+      h('td', { class: 'num', text: errs[r.v] || 0 }),
+      h('td', null, /^https:\/\/github\.com\//.test(r.url) ? h('a', { href: r.url, target: '_blank', rel: 'noopener', text: 'GitHub ↗' }) : null))));
+    if (!list.length) tb.append(h('tr', null, h('td', { colspan: 6, class: 'empty', text: 'GitHub could not be reached.' })));
+  }
+
+  // ---------------------------------------------------------------- activity
+  const ACTIONS = {
+    'error.status': (a) => ['info', 'changed ' + (a.detail && a.detail.tool || a.target) + ' to ' + (a.detail && a.detail.to || '?') + (a.detail && a.detail.fixed_in ? ' (fixed in ' + a.detail.fixed_in + ')' : '')],
+    'error.note': (a) => ['info', 'wrote a note on ' + (a.detail && a.detail.tool || a.target)],
+    'install.note': (a) => ['info', 'wrote a note on ' + a.target],
+    'install.delete': (a) => ['warn', 'deleted the install ' + a.target],
+    'admin.add': (a) => ['ok', 'added ' + a.target + ' as admin'],
+    'admin.remove': (a) => ['warn', 'removed ' + a.target + ' from admins'],
+    'admin.profile': () => ['', 'updated their profile'],
+    'admin.login': () => ['', 'signed in']
+  };
+  function activityItem(a) {
+    const [tone, text] = (ACTIONS[a.action] || (() => ['', a.action]))(a);
+    const admin = D.admins.find((x) => x.user_id === a.admin_id);
+    const who = (admin && (admin.display_name || admin.email)) || a.admin_email || 'An admin';
+    return h('div', { class: 'li' }, h('i', { class: 'dot ' + tone }), h('div', { class: 'grow' }, h('div', null, h('b', { text: who, style: 'font-weight:600' }), ' ' + text), h('div', { class: 'muted', style: 'font-size:12px', text: fmtTime(a.at) })));
+  }
+  function renderActivity() {
+    const f = $('aFilter').value, box = $('aList'); box.replaceChildren();
+    const rows = D.audit.filter((a) => !f || a.action.startsWith(f));
+    $('aCount').textContent = rows.length + ' events';
+    rows.forEach((a) => box.append(activityItem(a)));
+    if (!rows.length) box.append(h('div', { class: 'empty', text: D.audit.length ? 'Nothing of this kind.' : 'No activity yet (or the admin update – migration 02 – is not installed).' }));
+  }
+  $('aFilter').onchange = renderActivity;
+
+  // ---------------------------------------------------------------- team
+  function renderTeam() {
+    const box = $('tList'); box.replaceChildren();
+    if (ME && ME.legacy) { box.append(h('div', { class: 'empty', text: 'Install the admin update (migration 20261128_02_bimnexus_admin.sql) to manage admins here.' })); return; }
+    D.admins.slice().sort((a, b) => (a.email || '').localeCompare(b.email || '')).forEach((a) => {
+      const me = ME && a.user_id === ME.id;
+      box.append(h('div', { class: 'li', style: 'align-items:center' }, avatar(a.display_name || a.email, a.color),
+        h('div', { class: 'grow' }, h('div', null, h('b', { text: a.display_name || a.email || 'Admin', style: 'font-weight:600' }), me ? h('span', { class: 'pill', style: 'margin-left:8px', text: 'you' }) : null),
+          h('div', { class: 'muted', style: 'font-size:12.5px', text: [a.job_title, a.email].filter(Boolean).join(' · ') }),
+          h('div', { class: 'muted', style: 'font-size:12px', text: 'Last sign-in ' + ago(a.last_login) + ' · admin since ' + fmtDate(a.added_at) })),
+        me ? null : h('button', { class: 'btn danger', text: 'Remove', onclick: async () => {
+          if (!confirm('Remove ' + (a.email || 'this admin') + ' from admins? They lose access to this page.')) return;
+          const { data, error } = await sb.rpc('bn_admin_remove', { p_user: a.user_id });
+          if (error || !data.ok) { toast((data && data.reason) || error.message); return; }
+          toast('Removed.'); load();
+        } })));
+    });
+  }
+  $('tAdd').onclick = async () => {
+    const email = $('tEmail').value.trim(); if (!email) return;
+    $('tAdd').disabled = true;
+    const { data, error } = await sb.rpc('bn_admin_add', { p_email: email });
+    $('tAdd').disabled = false;
+    const m = $('tMsg');
+    if (error) { m.className = 'msg err'; m.textContent = error.message; return; }
+    if (!data.ok) { m.className = 'msg err'; m.textContent = data.reason; return; }
+    m.className = 'msg ok'; m.textContent = email + ' is now an admin.'; $('tEmail').value = ''; load();
+  };
+
+  // ---------------------------------------------------------------- profile
+  let pickColor = null;
+  function renderMe() {
+    const name = ME.display_name || (ME.email || '').split('@')[0];
+    $('meName').textContent = name; $('meMail').textContent = ME.job_title || ME.email || '';
+    const av = $('meAv'); av.textContent = initials(name); av.style.background = ME.color || colorOf(ME.email);
+  }
+  function renderProfile() {
+    if (!ME) return;
+    const name = ME.display_name || (ME.email || '').split('@')[0];
+    const av = $('pAv'); av.textContent = initials(name); av.style.background = ME.color || colorOf(ME.email);
+    $('pName').textContent = name; $('pMail').textContent = ME.email || '';
+    if (document.activeElement !== $('pfName')) $('pfName').value = ME.display_name || '';
+    if (document.activeElement !== $('pfTitle')) $('pfTitle').value = ME.job_title || '';
+    pickColor = pickColor || ME.color || colorOf(ME.email);
+    const sw = $('pfColors'); sw.replaceChildren();
+    COLORS.forEach((c) => { const b = h('button', { class: c === pickColor ? 'on' : '', title: c, onclick: () => { pickColor = c; renderProfile(); } }); b.style.background = c; sw.append(b); });
+    const f = $('pFacts'); f.replaceChildren();
+    const mine = D.admins.find((a) => a.user_id === ME.id) || ME;
+    [['Email', ME.email], ['Role', 'Admin'], ['Admin since', fmtDate(mine.added_at)], ['Last sign-in', fmtTime(mine.last_login)], ['My actions (last 300)', String(D.audit.filter((a) => a.admin_id === ME.id && a.action !== 'admin.login').length)]]
+      .forEach(([k, v]) => f.append(h('div', { class: 'fact' }, h('small', { text: k }), h('b', { text: v || '—' }))));
+    $('pfTheme').value = store.get('theme') || '';
+    $('pfSave').disabled = !!ME.legacy;
+    if (ME.legacy) { $('pfMsg').className = 'msg muted'; $('pfMsg').textContent = 'Install migration 02 to save a profile.'; }
+  }
+  $('pfSave').onclick = async () => {
+    const { data, error } = await sb.rpc('bn_admin_save_profile', { p_name: $('pfName').value.trim(), p_title: $('pfTitle').value.trim(), p_color: pickColor });
+    const m = $('pfMsg');
+    if (error || !data.ok) { m.className = 'msg err'; m.textContent = (error && error.message) || 'Not saved.'; return; }
+    Object.assign(ME, { display_name: $('pfName').value.trim() || null, job_title: $('pfTitle').value.trim() || null, color: pickColor });
+    m.className = 'msg ok'; m.textContent = 'Saved.'; renderMe(); renderProfile(); load();
+  };
+  $('pfTheme').onchange = () => { applyTheme($('pfTheme').value); store.set('theme', $('pfTheme').value); renderCharts(); };
+
+  // ---------------------------------------------------------------- drawer
+  function openDrawer(head, body) { $('dHead').replaceChildren(...head); $('dBody').replaceChildren(...body); show('drawer', true); show('scrim', true); $('drawer').scrollTop = 0; }
+  function closeDrawer() { show('drawer', false); show('scrim', false); }
+  $('dClose').onclick = closeDrawer; $('scrim').onclick = closeDrawer;
+  const fact = (k, v) => h('div', { class: 'fact' }, h('small', { text: k }), h('b', { text: v == null || v === '' ? '—' : String(v) }));
+  const section = (title, ...kids) => h('div', null, h('h2', { text: title, style: 'margin-bottom:8px' }), ...kids);
+
+  function openInstall(i) {
+    const days = new Set(D.days.filter((d) => d.install_id === i.install_id).map((d) => d.day));
+    const grid = h('div', { class: 'days', title: 'Last 30 days' });
+    for (let k = 29; k >= 0; k--) { const d = dayKey(Date.now() - k * DAY); grid.append(h('i', { class: days.has(d) ? 'on' : '', title: d })); }
+    const note = h('textarea', { placeholder: 'Only admins see this note' }); note.value = i.note || '';
+    const saveNote = h('button', { class: 'btn primary', text: 'Save note', onclick: async () => {
+      const { error } = await sb.from('bn_installs').update({ note: note.value.trim() || null }).eq('install_id', i.install_id);
+      if (error) { toast('Not saved: ' + error.message); return; } i.note = note.value.trim() || null; toast('Saved.'); renderUsers();
+    } });
+    const myGroups = {}; D.reports.filter((r) => r.install_id === i.install_id).forEach((r) => { myGroups[r.group_id] = (myGroups[r.group_id] || 0) + 1; });
+    const errList = h('div', { class: 'list' });
+    Object.entries(myGroups).sort((a, b) => b[1] - a[1]).forEach(([gid, n]) => { const g = D.groups.find((x) => String(x.id) === gid); if (!g) return;
+      errList.append(h('div', { class: 'li', style: 'cursor:pointer', onclick: () => openGroup(g) }, h('i', { class: 'dot ' + (g.status === 'fixed' ? 'ok' : g.status === 'new' ? 'bad' : 'warn') }), h('div', { class: 'grow' }, h('div', { text: (g.tool || '?') + ' · ' + short(g.error_type), style: 'font-weight:600' }), h('div', { class: 'muted', style: 'font-size:12px', text: n + ' report' + (n > 1 ? 's' : '') + ' · ' + g.status })))); });
+    if (!errList.childNodes.length) errList.append(h('div', { class: 'muted', text: 'No errors in the last 60 days.' }));
+    const del = h('button', { class: 'btn danger', text: 'Delete this install', onclick: async () => {
+      if (!confirm('Delete ' + (i.pc_name || 'this install') + ' and its name / PC name? Its error reports stay, without the link. If BIMNEXUS runs there again it comes back.')) return;
+      const { error } = await sb.from('bn_installs').delete().eq('install_id', i.install_id);
+      if (error) { toast(error.message); return; } toast('Deleted.'); closeDrawer(); load();
+    } });
+    openDrawer([h('div', { class: 'who' }, avatar(i._label, null, 'lg'), h('div', null, h('h1', { text: i.user_name || i.pc_name || 'Unknown PC', style: 'font-size:19px' }), h('div', { class: 'muted', text: [i.company, i.pc_name].filter(Boolean).join(' · ') })))],
+      [h('div', { class: 'facts' }, fact('PC name', i.pc_name), fact('BIMNEXUS', i.bimnexus_version), fact('Revit', i.revit_versions), fact('Windows', i.windows_version), fact('Country · language', [i.country, i.language].filter(Boolean).join(' · ')), fact('First seen', fmtDate(i.first_seen)), fact('Last used', fmtTime(i.last_seen)), fact('Install ID', (i.install_id || '').slice(0, 8) + '…')),
+       section('Active days · last 30', grid, h('div', { class: 'muted', style: 'font-size:12px;margin-top:6px', text: days.size + ' of 30 days' })),
+       section('Errors', errList),
+       section('Admin note', note, h('div', { style: 'margin-top:8px' }, saveNote)),
+       h('div', { style: 'border-top:1px solid var(--line);padding-top:14px' }, del)]);
+  }
+
+  async function openGroup(g) {
+    const status = h('select', null, ...['new', 'fixing', 'fixed', 'ignored'].map((s) => h('option', { value: s, text: s[0].toUpperCase() + s.slice(1) })));
+    status.value = g.status;
+    const fixedIn = h('input', { type: 'text', placeholder: D.latest ? 'e.g. ' + D.latest : '1.57.1' }); fixedIn.value = g.fixed_in || '';
+    const note = h('textarea', { placeholder: 'Cause, fix, links…' }); note.value = g.admin_note || '';
+    const msg = h('span', { class: 'msg' });
+    const save = h('button', { class: 'btn primary', text: 'Save', onclick: async () => {
+      const upd = { status: status.value, fixed_in: fixedIn.value.trim() || null, admin_note: note.value.trim() || null };
+      if (upd.status === 'fixed' && !upd.fixed_in) { msg.className = 'msg err'; msg.textContent = 'Type the version that fixes it.'; return; }
+      const { error } = await sb.from('bn_error_groups').update(upd).eq('id', g.id);
+      if (error) { msg.className = 'msg err'; msg.textContent = error.message; return; }
+      Object.assign(g, upd); msg.className = 'msg ok'; msg.textContent = 'Saved.'; renderErrors(); renderOverview();
+    } });
+    const quick = (label, st) => h('button', { class: 'btn', text: label, onclick: () => { status.value = st; if (st === 'fixed' && !fixedIn.value) fixedIn.focus(); else save.click(); } });
+    const chart = h('div', { class: 'chart', style: 'min-height:200px' });
+    const reps = h('div', null, h('div', { class: 'muted', text: 'Loading reports…' }));
+    const ic = svgEl('svg', { class: 'ico' }); ic.append(svgEl('use', { href: '#i-copy' }));
+    const copy = h('button', { class: 'btn' }, ic, 'Copy for Claude');
+    let last = [];
+    copy.onclick = async () => {
+      const r = last[0] || {};
+      const text = ['BIMNEXUS error group #' + g.id + ' (' + g.status + ')', 'Tool: ' + (g.tool || '?'), 'Error: ' + (g.error_type || '?'), 'Message: ' + (g.message || ''),
+        'Reports: ' + g.count + ' from ' + g.installs + ' PCs · versions ' + (g.versions || []).join(', '), 'Latest: BIMNEXUS ' + (r.bimnexus_version || '?') + ', Revit ' + (r.revit_version || '?'),
+        last.filter((x) => x.comment).slice(0, 5).map((x) => 'User: ' + x.comment).join('\n'), 'Stack:', r.stack || '(none)'].filter(Boolean).join('\n');
+      try { await navigator.clipboard.writeText(text); toast('Copied – paste it to Claude.'); } catch (e) { toast('Copy failed.'); }
+    };
+    openDrawer([h('div', null, h('span', { class: 'pill ' + g.status, text: g.status }), h('h1', { text: (g.tool || 'Unknown tool') + ' · ' + (short(g.error_type) || 'error'), style: 'font-size:19px;margin-top:6px' }), h('div', { class: 'muted', style: 'font-size:12.5px', text: 'Error #' + g.id + ' · first ' + fmtDate(g.first_seen) + ' · last ' + ago(g.last_seen) }))],
+      [h('div', { class: 'facts' }, fact('Reports', g.count), fact('PCs', g.installs), fact('Versions', (g.versions || []).join(', ')), fact('Last version', g.last_version)),
+       h('pre', { text: (g.error_type || '') + '\n' + (g.message || '') }),
+       section('Status', h('div', { class: 'row' }, h('label', { class: 'l' }, 'Status', status), h('label', { class: 'l' }, 'Fixed in version', fixedIn)),
+         h('label', { class: 'l', style: 'margin-top:10px' }, 'Admin note', note),
+         h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px' }, save, quick('Mark fixing', 'fixing'), quick('Mark fixed', 'fixed'), quick('Ignore', 'ignored'), copy, msg)),
+       section('Reports per day · last 30', chart), section('Latest reports', reps)]);
+    barChart(chart, series(D.reports.filter((r) => r.group_id === g.id), (r) => dayKey(r.created_at)), 'reports');
+    const { data, error } = await sb.from('bn_error_reports').select('*').eq('group_id', g.id).order('created_at', { ascending: false }).limit(50);
+    reps.replaceChildren();
+    if (error) { reps.append(h('div', { class: 'msg err', text: error.message })); return; }
+    last = data;
+    const byId = {}; D.installs.forEach((i) => { byId[i.install_id] = i; });
+    data.forEach((r) => {
+      const inst = byId[r.install_id];
+      reps.append(h('div', { class: 'rep' },
+        h('div', { class: 'who' }, inst ? avatar(inst._label) : avatar('?', '#94A3B8'), h('div', { style: 'flex:1;min-width:0' },
+          h('b', { text: inst ? (inst.user_name || inst.pc_name || '?') + (inst.company ? ' · ' + inst.company : '') : '(install removed)' }),
+          h('small', { text: fmtTime(r.created_at) + ' · BIMNEXUS ' + (r.bimnexus_version || '?') + ' · Revit ' + (r.revit_version || '?') + ' · ' + r.kind }))),
+        r.comment ? h('div', { style: 'margin:8px 0 0;padding:8px 10px;border-left:3px solid var(--primary);background:var(--bg);border-radius:4px', text: r.comment }) : null,
+        r.message && r.message !== g.message ? h('pre', { text: r.message }) : null,
+        r.stack ? h('details', null, h('summary', { class: 'muted', style: 'cursor:pointer;margin-top:8px;font-size:12.5px', text: 'Stack trace' }), h('pre', { text: r.stack })) : null));
+    });
+    if (!data.length) reps.append(h('div', { class: 'muted', text: 'No reports.' }));
+  }
+
+  if (!window.supabase) { document.body.textContent = 'Could not load the Supabase library (offline?).'; return; }
+  const em = store.get('email'); if (em) $('lEmail').value = em;
+  start();
+})();
+</script>
+</body>
+</html>

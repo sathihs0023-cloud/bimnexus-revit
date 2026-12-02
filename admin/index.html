@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>BIMNEXUS Admin</title>
+<link rel="icon" id="favicon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23087CF5'/%3E%3Cstop offset='1' stop-color='%2335C5F4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ctext x='32' y='45' font-family='Segoe UI,Arial,sans-serif' font-size='38' font-weight='800' fill='%23fff' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
+<meta name="theme-color" content="#0F1B33">
+<link rel="apple-touch-icon" href="../site/img/logo.png">
 <!--
   BIMNEXUS admin console – who uses BIMNEXUS and which errors they hit.
   Holds only the PUBLISHABLE key (public by design: it can't read any data). Every row is protected by Row Level
@@ -54,7 +57,10 @@
   .login { min-height: 100%; display: grid; place-items: center; padding: 24px; }
   .login .card { width: min(400px, 100%); display: grid; gap: 14px; padding: 28px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .02em; }
-  .mark { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #087CF5, #35C5F4); display: grid; place-items: center; color: #fff; font-weight: 800; }
+  .mark { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #087CF5, #35C5F4); display: grid; place-items: center; color: #fff; font-weight: 800; flex: none; overflow: hidden; }
+  .mark.img { background: transparent; }
+  .mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .login .brand .mark { width: 40px; height: 40px; }
   .msg { font-size: 13px; min-height: 18px; }
   .msg.err { color: var(--bad); }
   .msg.ok { color: var(--ok); }
@@ -87,9 +93,9 @@
   .card-h { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
   .card-h h2 { flex: 1; }
   .grid { display: grid; gap: 16px; }
-  .g-kpi { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+  .g-kpi { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); }
   .g-2 { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
-  .g-21 { grid-template-columns: 2fr 1fr; }
+  .g-21 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
   .kpi .l { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
   .kpi .v { font-size: 30px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-top: 4px; }
   .kpi .s { font-size: 12.5px; color: var(--muted); }
@@ -103,7 +109,7 @@
   .bar span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bar .t { height: 10px; background: var(--primary-soft); border-radius: 99px; overflow: hidden; }
   .bar .t i { display: block; height: 100%; background: var(--chart); border-radius: 99px; }
-  .list { display: grid; }
+  .list { display: grid; grid-template-columns: minmax(0, 1fr); }
   .li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
   .li:last-child { border-bottom: 0; }
   .li .grow { flex: 1; min-width: 0; }
@@ -158,16 +164,67 @@
   .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
   .swatches button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
   .swatches button.on { border-color: var(--fg); }
+  /* ---------- look (v2) ---------- */
+  .hero { position: relative; overflow: hidden; border: 0; color: #fff; padding: 22px 24px; background: linear-gradient(120deg, #0A5FD0 0%, #087CF5 45%, #35C5F4 100%); display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+  .hero::after { content: ""; position: absolute; right: -60px; top: -80px; width: 260px; height: 260px; border-radius: 50%; background: rgba(255,255,255,.10); pointer-events: none; }
+  .hero::before { content: ""; position: absolute; right: 120px; bottom: -110px; width: 200px; height: 200px; border-radius: 50%; background: rgba(255,255,255,.07); pointer-events: none; }
+  .hero .grow { flex: 1; min-width: 220px; position: relative; z-index: 1; }
+  .hero h1 { font-size: 24px; }
+  .hero p { margin: 4px 0 0; opacity: .92; }
+  .hero .chips { display: flex; gap: 8px; flex-wrap: wrap; position: relative; z-index: 1; }
+  .hero .chip { background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.25); color: #fff; border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+  .hero .chip:hover { background: rgba(255,255,255,.26); }
+  .hero .chip b { font-weight: 700; }
+  :root[data-theme="dark"] .hero { background: linear-gradient(120deg, #0B3B85 0%, #0E5BC4 55%, #1487C9 100%); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hero { background: linear-gradient(120deg, #0B3B85 0%, #0E5BC4 55%, #1487C9 100%); } }
+  .kpi { position: relative; overflow: hidden; display: flex; flex-direction: column; transition: transform .15s, box-shadow .15s; }
+  .kpi.link { cursor: pointer; }
+  .kpi.link:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(15,27,51,.10); }
+  .kpi .kh { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; }
+  .ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .ic.blue { background: var(--primary-soft); color: var(--primary); } .ic.green { background: var(--ok-soft); color: var(--ok); }
+  .ic.amber { background: var(--warn-soft); color: var(--warn); } .ic.red { background: var(--bad-soft); color: var(--bad); }
+  .ic.teal { background: color-mix(in srgb, #0EA5A4 15%, transparent); color: #0EA5A4; }
+  .ic.violet { background: color-mix(in srgb, #7C3AED 14%, transparent); color: #8B5CF6; }
+  .kpi .ks { margin-top: auto; padding-top: 10px; min-height: 34px; display: flex; align-items: flex-end; }
+  .meter { width: 100%; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .meter i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--chart), #35C5F4); transition: width .6s ease; }
+  .meter.ok i { background: linear-gradient(90deg, var(--ok), #4ADE80); }
+  .skel { color: transparent !important; border-radius: 6px; background: linear-gradient(90deg, var(--line) 25%, var(--bg) 50%, var(--line) 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite linear; width: 70px; }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  .seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
+  .seg button { border: 0; background: transparent; padding: 3px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; color: var(--muted); }
+  .seg button.on { background: var(--panel); color: var(--fg); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .donut { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+  .donut svg { flex: none; }
+  .donut .center { font-size: 22px; font-weight: 700; fill: var(--fg); }
+  .donut .center-s { font-size: 11px; fill: var(--muted); }
+  .legend { display: grid; gap: 7px; flex: 1; min-width: 150px; font-size: 13px; }
+  .legend div { display: flex; align-items: center; gap: 8px; }
+  .legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .legend span:nth-child(2) { flex: 1; }
+  .rank { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--bad-soft); color: var(--bad); flex: none; }
+  .chart polyline.draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .9s ease forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  .content > section:not(.hidden) > * { animation: rise .28s ease both; }
+  .content > section:not(.hidden) > *:nth-child(2) { animation-delay: .04s; } .content > section:not(.hidden) > *:nth-child(3) { animation-delay: .08s; } .content > section:not(.hidden) > *:nth-child(4) { animation-delay: .12s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .side-foot { font-size: 12px; padding: 8px 10px 12px; color: var(--side-fg); opacity: .8; }
+  .side-foot a { color: inherit; }
   @media (max-width: 900px) {
     .shell { grid-template-columns: 1fr; }
     aside.side { position: fixed; left: 0; top: 0; z-index: 30; width: 250px; transform: translateX(-100%); transition: transform .2s; }
     aside.side.open { transform: none; }
     .menu-btn { display: inline-flex; }
     .g-21 { grid-template-columns: 1fr; }
+    .g-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .kpi { padding: 14px; } .kpi .v { font-size: 26px; } .kpi .ic { width: 30px; height: 30px; }
+    .hero { padding: 18px; } .hero h1 { font-size: 20px; }
     .top input[type=search] { width: 100%; order: 5; }
     .content { padding: 16px; }
   }
-  @media (prefers-reduced-motion: reduce) { aside.side { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { aside.side { transition: none; } .content > section > *, .chart polyline.draw, .skel { animation: none !important; } .kpi, .meter i { transition: none; } .chart polyline.draw { stroke-dashoffset: 0; } }
 </style>
 </head>
 <body>
@@ -185,6 +242,9 @@
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16 10"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10"/></symbol>
 </svg>
 
@@ -230,6 +290,7 @@
       <button data-p="team"><svg><use href="#i-shield"/></svg>Team</button>
     </nav>
     <div class="sp"></div>
+    <div class="side-foot" id="sideFoot"></div>
     <button class="me" id="meBtn" title="Your profile">
       <div class="av" id="meAv">?</div>
       <div style="min-width:0"><b id="meName">—</b><small id="meMail"></small></div>
@@ -249,21 +310,28 @@
     <div class="content">
       <!-- overview -->
       <section data-page="overview" class="grid">
+        <div class="card hero">
+          <div class="grow"><h1 id="hGreet">Welcome</h1><p id="hSum">Loading…</p></div>
+          <div class="chips" id="hChips"></div>
+        </div>
         <div class="grid g-kpi">
-          <div class="card kpi"><div class="l">Installs</div><div class="v" id="kInst">—</div><div class="s" id="kInstS"></div></div>
-          <div class="card kpi"><div class="l">Active · last 7 days</div><div class="v" id="kAct">—</div><div class="s" id="kActS"></div></div>
-          <div class="card kpi"><div class="l">Active today</div><div class="v" id="kToday">—</div><div class="s" id="kTodayS"></div></div>
-          <div class="card kpi"><div class="l">On the latest version</div><div class="v" id="kLat">—</div><div class="s" id="kLatS"></div></div>
-          <div class="card kpi"><div class="l">Open errors</div><div class="v" id="kErr">—</div><div class="s" id="kErrS"></div></div>
-          <div class="card kpi" data-go="downloads" style="cursor:pointer"><div class="l">Website downloads · 7 days</div><div class="v" id="kDl">—</div><div class="s" id="kDlS"></div></div>
+          <div class="card kpi link" data-kgo="users"><div class="kh"><div class="l">Installs</div><span class="ic blue"><svg><use href="#i-users"/></svg></span></div><div class="v skel" id="kInst">—</div><div class="s" id="kInstS"></div><div class="ks" id="kInstK"></div></div>
+          <div class="card kpi link" data-kgo="users:7"><div class="kh"><div class="l">Active · last 7 days</div><span class="ic violet"><svg><use href="#i-pulse"/></svg></span></div><div class="v skel" id="kAct">—</div><div class="s" id="kActS"></div><div class="ks" id="kActK"></div></div>
+          <div class="card kpi link" data-kgo="users:1"><div class="kh"><div class="l">Active today</div><span class="ic amber"><svg><use href="#i-sun"/></svg></span></div><div class="v skel" id="kToday">—</div><div class="s" id="kTodayS"></div><div class="ks" id="kTodayK"></div></div>
+          <div class="card kpi link" data-kgo="users:old"><div class="kh"><div class="l">On the latest version</div><span class="ic green"><svg><use href="#i-check"/></svg></span></div><div class="v skel" id="kLat">—</div><div class="s" id="kLatS"></div><div class="ks" id="kLatK"></div></div>
+          <div class="card kpi link" data-kgo="errors"><div class="kh"><div class="l">Open errors</div><span class="ic red"><svg><use href="#i-bug"/></svg></span></div><div class="v skel" id="kErr">—</div><div class="s" id="kErrS"></div><div class="ks" id="kErrK"></div></div>
+          <div class="card kpi link" data-kgo="downloads"><div class="kh"><div class="l">Website downloads · 7 days</div><span class="ic teal"><svg><use href="#i-down"/></svg></span></div><div class="v skel" id="kDl">—</div><div class="s" id="kDlS"></div><div class="ks" id="kDlK"></div></div>
         </div>
         <div class="grid g-21">
-          <div class="card"><div class="card-h"><h2>Active installs per day</h2><span class="muted" style="font-size:12px" title="Supabase counts days in UTC (Dubai: 4 am)">last 30 days · UTC days</span></div><div class="chart" id="cActive"></div></div>
+          <div class="card"><div class="card-h"><h2>Active installs per day</h2><span class="muted" style="font-size:12px" title="Supabase counts days in UTC (Dubai: 4 am)">UTC days</span><span class="seg" data-range></span></div><div class="chart" id="cActive"></div></div>
           <div class="card"><div class="card-h"><h2>Needs attention</h2></div><div class="list" id="attn"></div></div>
         </div>
+        <div class="grid g-21">
+          <div class="card"><div class="card-h"><h2>Error reports per day</h2><span class="seg" data-range></span></div><div class="chart" id="cErr"></div></div>
+          <div class="card"><div class="card-h"><h2>Top errors · last 7 days</h2><button class="btn ghost" data-go="errors">All errors</button></div><div class="list" id="topErr"></div></div>
+        </div>
         <div class="grid g-2">
-          <div class="card"><div class="card-h"><h2>Error reports per day</h2><span class="muted" style="font-size:12px">last 30 days</span></div><div class="chart" id="cErr"></div></div>
-          <div class="card"><div class="card-h"><h2>BIMNEXUS versions</h2></div><div class="bars" id="bVer"></div></div>
+          <div class="card"><div class="card-h"><h2>BIMNEXUS versions</h2></div><div id="dVer"></div></div>
           <div class="card"><div class="card-h"><h2>Revit versions</h2></div><div class="bars" id="bRevit"></div></div>
           <div class="card"><div class="card-h"><h2>Countries</h2></div><div class="bars" id="bCountry"></div></div>
           <div class="card"><div class="card-h"><h2>Companies</h2></div><div class="bars" id="bCompany"></div></div>
@@ -312,7 +380,7 @@
       <section data-page="errors" class="hidden">
         <div class="card">
           <div class="toolbar">
-            <select id="eFilter"><option value="open">Open (new + fixing)</option><option value="new">New</option><option value="fixing">Fixing</option><option value="fixed">Fixed</option><option value="ignored">Ignored</option><option value="">All</option></select>
+            <select id="eFilter"><option value="open">Open (new + fixing)</option><option value="new">New</option><option value="fixing">Fixing</option><option value="fixed">Fixed</option><option value="ignored">Ignored</option><option value="back">Came back</option><option value="">All</option></select>
             <select id="eTool"><option value="">All tools</option></select>
             <select id="eVer"><option value="">All versions</option></select>
             <span class="sp"></span><span class="muted" id="eCount" style="font-size:13px"></span>
@@ -453,6 +521,46 @@
   const paintAv = (el, label, color, pic) => { el.replaceChildren(); if (okPic(pic)) el.append(h('img', { src: pic, alt: '' })); else el.textContent = initials(label); el.style.background = color || colorOf(label); };
   const short = (t) => (t || '').split('.').pop();
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+  // BIMNEXUS logo from the website (same GitHub Pages site: /bimnexus-revit/site/img/logo.png). If it can't load, the blue "B" stays.
+  let logoImg = null;
+  (() => {
+    const src = new URL('../site/img/logo.png', location.href).href, img = new Image();
+    img.onload = () => {
+      logoImg = img;
+      document.querySelectorAll('.mark').forEach((m) => { m.classList.add('img'); m.replaceChildren(h('img', { src, alt: 'BIMNEXUS' })); });
+      const n = tabN; tabN = -1; setTabBadge(Math.max(0, n));
+    };
+    img.src = src;
+  })();
+  // tab icon + title: "(2) BIMNEXUS Admin" and a red dot while there are new errors
+  let tabN = -1;
+  function setTabBadge(n) {
+    if (n === tabN) return; tabN = n;
+    document.title = (n ? '(' + n + ') ' : '') + 'BIMNEXUS Admin';
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+      if (logoImg) {
+        const k = Math.min(64 / logoImg.naturalWidth, 64 / logoImg.naturalHeight), w = logoImg.naturalWidth * k, hh = logoImg.naturalHeight * k;
+        x.drawImage(logoImg, (64 - w) / 2, (64 - hh) / 2, w, hh);
+      } else {
+        const g = x.createLinearGradient(0, 0, 64, 64); g.addColorStop(0, '#087CF5'); g.addColorStop(1, '#35C5F4');
+        x.fillStyle = g; x.beginPath(); x.roundRect(0, 0, 64, 64, 16); x.fill();
+        x.fillStyle = '#fff'; x.font = '800 38px "Segoe UI", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('B', 32, 35);
+      }
+      if (n) { x.fillStyle = '#E5372B'; x.strokeStyle = '#fff'; x.lineWidth = 5; x.beginPath(); x.arc(50, 14, 13, 0, Math.PI * 2); x.fill(); x.stroke(); }
+      const l = $('favicon'); l.type = 'image/png'; l.href = c.toDataURL('image/png');
+    } catch (e) { /* old browser: keep the SVG icon */ }
+  }
+  // small area line for KPI cards
+  function sparkLine(values, color) {
+    const W = 150, Hh = 34, max = Math.max(1, ...values), n = values.length;
+    const s = svgEl('svg', { width: '100%', height: Hh, viewBox: '0 0 ' + W + ' ' + Hh, preserveAspectRatio: 'none', class: 'spark' });
+    const pts = values.map((v, i) => (i * W / Math.max(1, n - 1)).toFixed(1) + ',' + (Hh - 2 - v / max * (Hh - 6)).toFixed(1)).join(' ');
+    s.append(svgEl('polygon', { points: '0,' + Hh + ' ' + pts + ' ' + W + ',' + Hh, fill: color, opacity: '.13' }));
+    s.append(svgEl('polyline', { points: pts, fill: 'none', stroke: color, 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }));
+    return s;
+  }
+  const meter = (p, cls) => { const i = h('i'); i.style.width = Math.max(0, Math.min(100, p)) + '%'; return h('div', { class: 'meter' + (cls ? ' ' + cls : '') }, i); };
   function toast(msg) { const t = h('div', { class: 'toast', text: msg }); document.body.append(t); setTimeout(() => t.remove(), 2600); }
   function csv(name, head, rows) {
     // names / companies come from any PC: a cell starting with = + - @ (or tab / CR) would run as a formula in Excel
@@ -626,6 +734,19 @@
   document.querySelectorAll('#nav button').forEach((b) => b.onclick = () => go(b.dataset.p));
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go); });
   $('meBtn').onclick = () => go('profile');
+  document.querySelectorAll('[data-kgo]').forEach((c) => c.onclick = () => {
+    const [p, f] = c.dataset.kgo.split(':');
+    if (p === 'users') $('uFilter').value = f || ''; if (p === 'errors') $('eFilter').value = 'open';
+    go(p); renderUsers(); renderErrors();
+  });
+  let RANGE = [14, 30, 60].includes(+store.get('range')) ? +store.get('range') : 30;
+  function paintRange() {
+    document.querySelectorAll('[data-range]').forEach((box) => {
+      box.replaceChildren(...[14, 30, 60].map((n) => h('button', { class: n === RANGE ? 'on' : '', text: n + 'd', title: 'Last ' + n + ' days',
+        onclick: () => { RANGE = n; store.set('range', String(n)); paintRange(); renderCharts(); } })));
+    });
+  }
+  paintRange();
   $('menuBtn').onclick = () => $('side').classList.toggle('open');
   $('refreshBtn').onclick = () => load(true);
   let timer = null;
@@ -648,6 +769,9 @@
     renderOverview(); renderUsers(); renderDownloads(); renderErrors(); renderReleases(); renderActivity(); renderTeam(); renderProfile();
     const open = D.groups.filter((g) => g.status === 'new' && !g._test).length;
     $('errBadge').textContent = open; show('errBadge', open > 0);
+    setTabBadge(open);
+    const sf = $('sideFoot'); sf.replaceChildren();
+    if (D.releases && D.releases[0]) sf.append('Latest release ', /^https:\/\/github\.com\//.test(D.releases[0].url) ? h('a', { href: D.releases[0].url, target: '_blank', rel: 'noopener', text: 'v' + D.releases[0].v }) : 'v' + D.releases[0].v);
   }
 
   // ---------------------------------------------------------------- overview
@@ -694,7 +818,7 @@
     const back = D.groups.filter((g) => g.status === 'new' && g.reopened_at && !g._test).sort((a, b) => new Date(b.reopened_at) - new Date(a.reopened_at));
     if (back.length) items.push(['bad', back.length + ' fixed error' + (back.length > 1 ? 's' : '') + ' came back',
       back.map((g) => g.tool + (g.fixed_in ? ' (fixed in ' + g.fixed_in + ')' : '')).slice(0, 3).join(', '),
-      () => back.length === 1 ? openGroup(back[0]) : (($('eFilter').value = 'new'), go('errors'), renderErrors())]);
+      () => back.length === 1 ? openGroup(back[0]) : (($('eFilter').value = 'back'), go('errors'), renderErrors())]);
     const old = D.latest ? I.filter((i) => cmpVer(i.bimnexus_version, D.latest) < 0 && isActive(i, 30)).length : 0;
     if (old) items.push(['warn', old + ' active install' + (old > 1 ? 's' : '') + ' not on v' + D.latest, 'they miss the latest fixes', () => { $('uFilter').value = 'old'; go('users'); renderUsers(); }]);
     const idle = I.filter((i) => !isActive(i, 30)).length;
@@ -704,10 +828,48 @@
 
     // bars
     const count = (f) => { const m = {}; I.forEach((i) => f(i).forEach((k) => { if (k) m[k] = (m[k] || 0) + 1; })); return m; };
-    bars($('bVer'), count((i) => [i.bimnexus_version || '?']), (a, b) => cmpVer(b[0], a[0]));
+    donut($('dVer'), count((i) => [i.bimnexus_version || '?']));
     bars($('bRevit'), count((i) => (i.revit_versions || '?').split(/,\s*/)), (a, b) => b[0].localeCompare(a[0]));
     bars($('bCountry'), count((i) => [i.country || '?']));
     bars($('bCompany'), count((i) => [i.company || '(not given)']));
+    // KPI mini charts (last 14 days)
+    const last14 = (fn) => { const out = []; for (let k = 13; k >= 0; k--) out.push(fn(k)); return out; };
+    const firstMs = I.map((i) => new Date(i.first_seen).getTime());
+    $('kInstK').replaceChildren(sparkLine(last14((k) => firstMs.filter((t) => t <= now - k * DAY).length), 'var(--chart)'));
+    const perDay = {}; D.days.forEach((d) => { perDay[d.day] = (perDay[d.day] || 0) + 1; });
+    $('kActK').replaceChildren(sparkLine(last14((k) => perDay[dayKey(now - k * DAY)] || 0), '#8B5CF6'));
+    $('kTodayK').replaceChildren(meter(pct(t, I.length)));
+    $('kLatK').replaceChildren(meter(I.length ? pct(onLat, I.length) : 0, 'ok'));
+    const repDay = {}; R.forEach((r) => { const k = localKey(r.created_at); repDay[k] = (repDay[k] || 0) + 1; });
+    const dlDay = {}; dl.forEach((d) => { const k = localKey(d.created_at); dlDay[k] = (dlDay[k] || 0) + 1; });
+    $('kDlK').replaceChildren(sparkLine(last14((k) => dlDay[localKey(now - k * DAY)] || 0), '#0EA5A4'));
+    $('kErrK').replaceChildren(sparkLine(last14((k) => repDay[localKey(now - k * DAY)] || 0), 'var(--bad)'));
+    document.querySelectorAll('.kpi .v.skel').forEach((e) => e.classList.remove('skel'));
+
+    // greeting
+    const hr = new Date().getHours();
+    const nm = ME ? (ME.display_name || (ME.email || '').split('@')[0]) : '';
+    $('hGreet').textContent = (hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening') + (nm ? ', ' + nm.split(' ')[0] : '');
+    $('hSum').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' +
+      t + ' install' + (t === 1 ? '' : 's') + ' active today · ' + a7 + ' this week';
+    const nNew = D.groups.filter((g) => g.status === 'new' && !g._test).length;
+    const chip = (label, val, fn) => h('button', { class: 'chip', onclick: fn }, h('b', { text: String(val) }), label);
+    $('hChips').replaceChildren(...[
+      chip(nNew === 1 ? 'new error' : 'new errors', nNew, () => { $('eFilter').value = 'new'; go('errors'); renderErrors(); }),
+      back.length ? chip('came back', back.length, () => { $('eFilter').value = 'back'; go('errors'); renderErrors(); }) : null,
+      D.latest && I.length ? chip('on v' + D.latest, pct(onLat, I.length) + '%', () => go('releases')) : null].filter(Boolean));
+
+    // top errors in the last 7 days
+    const te = $('topErr'); te.replaceChildren();
+    const wk = {}; R.forEach((r) => { if (now - new Date(r.created_at).getTime() <= 7 * DAY) wk[r.group_id] = (wk[r.group_id] || 0) + 1; });
+    const top = D.groups.filter((g) => wk[g.id] && !g._test).sort((a, b) => wk[b.id] - wk[a.id]).slice(0, 5);
+    top.forEach((g, n) => te.append(h('div', { class: 'li', style: 'cursor:pointer;align-items:center', onclick: () => openGroup(g) },
+      h('span', { class: 'rank', text: String(n + 1) }),
+      h('div', { class: 'grow' }, h('div', { text: (g.tool || '?') + ' · ' + (short(g.error_type) || 'error'), style: 'font-weight:600;white-space:nowrap' }),
+        h('div', { class: 'muted', style: 'font-size:12px', text: wk[g.id] + ' report' + (wk[g.id] > 1 ? 's' : '') + ' this week · ' + g.installs + ' PC' + (g.installs === 1 ? '' : 's') + ' · ' + g.status + (g.reopened_at && g.status === 'new' ? ' (came back)' : '') })),
+      spark(trend(g, 14)))));
+    if (!top.length) te.append(h('div', { class: 'empty', text: 'No errors this week.' }));
+
     // recent activity
     const rc = $('recent'); rc.replaceChildren();
     const ev = D.audit.filter((a) => a.action !== 'admin.login').slice(0, 7);
@@ -723,15 +885,43 @@
     rows.forEach(([k, v]) => { const i = h('i'); i.style.width = (v / top * 100) + '%'; box.append(h('div', { class: 'bar' }, h('span', { text: k, title: k }), h('div', { class: 't' }, i), h('span', { class: 'num', text: v }))); });
   }
 
+  // donut: one slice per value (max 6, rest = "other"); the latest BIMNEXUS version is blue
+  function donut(box, map) {
+    box.replaceChildren();
+    let rows = Object.entries(map).sort((a, b) => cmpVer(b[0], a[0]));
+    if (!rows.length) { box.append(h('div', { class: 'empty', text: 'No data yet.' })); return; }
+    if (rows.length > 6) { const rest = rows.slice(5).reduce((s, r) => s + r[1], 0); rows = rows.slice(0, 5).concat([['other', rest]]); }
+    const total = rows.reduce((s, r) => s + r[1], 0);
+    const pal = ['#94A3B8', '#F59E0B', '#8B5CF6', '#0EA5A4', '#EC4899', '#64748B'];
+    const col = (k, i) => k === D.latest ? 'var(--chart)' : pal[i % pal.length];
+    const S = 150, r = 56, sw = 20, C = 2 * Math.PI * r;
+    const svg = svgEl('svg', { width: S, height: S, viewBox: '0 0 ' + S + ' ' + S, role: 'img' });
+    svg.append(svgEl('circle', { cx: S / 2, cy: S / 2, r, fill: 'none', stroke: 'var(--line)', 'stroke-width': sw }));
+    let off = 0;
+    rows.forEach(([k, v], i) => {
+      const len = v / total * C;
+      const c = svgEl('circle', { cx: S / 2, cy: S / 2, r, fill: 'none', stroke: col(k, i), 'stroke-width': sw,
+        'stroke-dasharray': Math.max(0, len - (rows.length > 1 ? 2 : 0)) + ' ' + C, 'stroke-dashoffset': -off, transform: 'rotate(-90 ' + S / 2 + ' ' + S / 2 + ')' });
+      const tt = svgEl('title'); tt.textContent = 'v' + k + ': ' + v; c.append(tt); svg.append(c); off += len;
+    });
+    const t1 = svgEl('text', { x: S / 2, y: S / 2 + 4, 'text-anchor': 'middle', class: 'center' }); t1.textContent = total;
+    const t2 = svgEl('text', { x: S / 2, y: S / 2 + 22, 'text-anchor': 'middle', class: 'center-s' }); t2.textContent = 'installs';
+    svg.append(t1, t2);
+    const lg = h('div', { class: 'legend' });
+    rows.forEach(([k, v], i) => { const sw2 = h('i'); sw2.style.background = col(k, i);
+      lg.append(h('div', null, sw2, h('span', { text: (k === '?' || k === 'other' ? k : 'v' + k) }), k === D.latest ? h('span', { class: 'pill latest', text: 'latest' }) : null, h('b', { class: 'num', text: v + ' · ' + pct(v, total) + '%', style: 'font-weight:600' }))); });
+    box.append(h('div', { class: 'donut' }, svg, lg));
+  }
+
   // line / bar charts (SVG, sized from the box)
   // per local day (reports have a time); keys from localKey
-  function series(list, key) { const m = {}; list.forEach((x) => { const k = key(x); m[k] = (m[k] || 0) + 1; }); const out = []; for (let k = 29; k >= 0; k--) { const d = localKey(Date.now() - k * DAY); out.push([d, m[d] || 0]); } return out; }
+  function series(list, key, n) { const m = {}; list.forEach((x) => { const k = key(x); m[k] = (m[k] || 0) + 1; }); const out = []; for (let k = (n || 30) - 1; k >= 0; k--) { const d = localKey(Date.now() - k * DAY); out.push([d, m[d] || 0]); } return out; }
   function renderCharts() {
     if ($('cActive').offsetParent === null) return;
     const act = {}; D.days.forEach((d) => { act[d.day] = (act[d.day] || 0) + 1; });
-    const s1 = []; for (let k = 29; k >= 0; k--) { const d = dayKey(Date.now() - k * DAY); s1.push([d, act[d] || 0]); }
+    const s1 = []; for (let k = RANGE - 1; k >= 0; k--) { const d = dayKey(Date.now() - k * DAY); s1.push([d, act[d] || 0]); }
     lineChart($('cActive'), s1, 'installs');
-    barChart($('cErr'), series(D.realReports || [], (r) => localKey(r.created_at)), 'reports');
+    barChart($('cErr'), series(D.realReports || [], (r) => localKey(r.created_at), RANGE), 'reports');
   }
   function frame(box, data) {
     box.replaceChildren();
@@ -758,14 +948,19 @@
   function lineChart(box, data, label) {
     const f = frame(box, data);
     const pts = data.map((d, i) => f.x(i) + ',' + f.y(d[1])).join(' ');
-    f.svg.append(svgEl('polygon', { points: f.x(0) + ',' + f.y(0) + ' ' + pts + ' ' + f.x(data.length - 1) + ',' + f.y(0), fill: 'var(--chart)', opacity: '.12' }));
-    f.svg.append(svgEl('polyline', { points: pts, fill: 'none', stroke: 'var(--chart)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+    const gid = 'g-' + (box.id || 'c'), defs = svgEl('defs'), lg = svgEl('linearGradient', { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 });
+    lg.append(svgEl('stop', { offset: '0', 'stop-color': 'var(--chart)', 'stop-opacity': '.32' }), svgEl('stop', { offset: '1', 'stop-color': 'var(--chart)', 'stop-opacity': '0' }));
+    defs.append(lg); f.svg.prepend(defs);
+    f.svg.append(svgEl('polygon', { points: f.x(0) + ',' + f.y(0) + ' ' + pts + ' ' + f.x(data.length - 1) + ',' + f.y(0), fill: 'url(#' + gid + ')' }));
+    const line = svgEl('polyline', { points: pts, fill: 'none', stroke: 'var(--chart)', 'stroke-width': 2.4, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', pathLength: 1 });
+    if (!box.dataset.drawn) { line.classList.add('draw'); box.dataset.drawn = '1'; }   // animate once, not on every refresh
+    f.svg.append(line);
     const l = data[data.length - 1]; f.svg.append(svgEl('circle', { cx: f.x(data.length - 1), cy: f.y(l[1]), r: 4, fill: 'var(--chart)' }));
     hover(f, data, label);
   }
   function barChart(box, data, label) {
     const f = frame(box, data); const bw = Math.max(2, (f.W - f.m.l - f.m.r) / data.length * .62);
-    data.forEach((d, i) => f.svg.append(svgEl('rect', { x: f.x(i) - bw / 2, y: f.y(d[1]), width: bw, height: Math.max(0, f.y(0) - f.y(d[1])), rx: 2, fill: d[1] ? 'var(--bad)' : 'var(--line)', opacity: d[1] ? '.8' : '1' })));
+    data.forEach((d, i) => f.svg.append(svgEl('rect', { x: f.x(i) - bw / 2, y: f.y(d[1]), width: bw, height: Math.max(0, f.y(0) - f.y(d[1])), rx: 2, fill: d[1] ? 'var(--bad)' : 'var(--line)', opacity: d[1] ? '.85' : '.6' })));
     hover(f, data, label);
   }
   function spark(values) {
@@ -863,7 +1058,9 @@
   function errorRows() {
     const q = $('gSearch').value.trim(), f = $('eFilter').value, t = $('eTool').value, v = $('eVer').value;
     let rows = D.groups.filter((g) => match(g, q, ['tool', 'error_type', 'message', 'admin_note']));
-    if (f === 'open') rows = rows.filter((g) => g.status === 'new' || g.status === 'fixing'); else if (f) rows = rows.filter((g) => g.status === f);
+    if (f === 'open') rows = rows.filter((g) => g.status === 'new' || g.status === 'fixing');
+    else if (f === 'back') rows = rows.filter((g) => g.status === 'new' && g.reopened_at);
+    else if (f) rows = rows.filter((g) => g.status === f);
     if (t) rows = rows.filter((g) => g.tool === t);
     if (v) rows = rows.filter((g) => (g.versions || []).includes(v));
     return sortRows(rows, SORT.errors);

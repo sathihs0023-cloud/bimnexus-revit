@@ -223,6 +223,7 @@
     <nav class="nav" id="nav">
       <button data-p="overview" class="on"><svg><use href="#i-home"/></svg>Overview</button>
       <button data-p="users"><svg><use href="#i-users"/></svg>Users</button>
+      <button data-p="downloads"><svg><use href="#i-down"/></svg>Downloads</button>
       <button data-p="errors"><svg><use href="#i-bug"/></svg>Errors <span class="badge hidden" id="errBadge"></span></button>
       <button data-p="releases"><svg><use href="#i-box"/></svg>Releases</button>
       <button data-p="activity"><svg><use href="#i-clock"/></svg>Activity</button>
@@ -254,6 +255,7 @@
           <div class="card kpi"><div class="l">Active today</div><div class="v" id="kToday">—</div><div class="s" id="kTodayS"></div></div>
           <div class="card kpi"><div class="l">On the latest version</div><div class="v" id="kLat">—</div><div class="s" id="kLatS"></div></div>
           <div class="card kpi"><div class="l">Open errors</div><div class="v" id="kErr">—</div><div class="s" id="kErrS"></div></div>
+          <div class="card kpi" data-go="downloads" style="cursor:pointer"><div class="l">Website downloads · 7 days</div><div class="v" id="kDl">—</div><div class="s" id="kDlS"></div></div>
         </div>
         <div class="grid g-21">
           <div class="card"><div class="card-h"><h2>Active installs per day</h2><span class="muted" style="font-size:12px" title="Supabase counts days in UTC (Dubai: 4 am)">last 30 days · UTC days</span></div><div class="chart" id="cActive"></div></div>
@@ -280,6 +282,27 @@
           </div>
           <div class="tw"><table id="uTable">
             <thead><tr><th data-k="pc_name">User</th><th data-k="company">Company</th><th data-k="bimnexus_version">BIMNEXUS</th><th data-k="revit_versions">Revit</th><th data-k="country">Country</th><th data-k="_days" class="num">Days active</th><th data-k="_errors" class="num">Errors</th><th data-k="last_seen">Last used</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <!-- downloads (website form, e-mail verified by OTP; migration 05) -->
+      <section data-page="downloads" class="hidden grid">
+        <div class="grid g-2">
+          <div class="card"><div class="card-h"><h2>Departments</h2></div><div class="bars" id="bDept"></div></div>
+          <div class="card"><div class="card-h"><h2>Purpose</h2></div><div class="bars" id="bPurpose"></div></div>
+        </div>
+        <div class="card">
+          <div class="toolbar">
+            <select id="dFilter"><option value="">All time</option><option value="1">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>
+            <select id="dPurpose"><option value="">All purposes</option></select>
+            <label class="muted" style="display:flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" id="dUnique"> One row per e-mail</label>
+            <span class="sp"></span><span class="muted" id="dCount" style="font-size:13px"></span>
+            <button class="btn" id="dCsv"><svg><use href="#i-down"/></svg>CSV</button>
+          </div>
+          <div class="tw"><table id="dTable">
+            <thead><tr><th data-k="name">Name</th><th data-k="company">Company</th><th data-k="department">Department</th><th data-k="purpose">Purpose</th><th data-k="version">Version</th><th data-k="created_at">Downloaded</th></tr></thead>
             <tbody></tbody>
           </table></div>
         </div>
@@ -447,7 +470,7 @@
 
   // ---------------------------------------------------------------- sign in
   let sb = null, ME = null;
-  const D = { installs: [], days: [], groups: [], reports: [], audit: [], admins: [], releases: null, latest: null };
+  const D = { installs: [], days: [], groups: [], reports: [], audit: [], admins: [], downloads: [], releases: null, latest: null };
 
   function start() {
     const url = BUILT_IN.url || store.get('url'), key = BUILT_IN.key || store.get('key');
@@ -548,20 +571,21 @@
     $('refreshBtn').disabled = true;
     try {
       const since60 = dayKey(Date.now() - 60 * DAY), since60t = new Date(Date.now() - 60 * DAY).toISOString();
-      const [installs, groups, reports, days, audit, admins] = await Promise.all([
+      const [installs, groups, reports, days, audit, admins, downloads] = await Promise.all([
         all('bn_installs', '*', { order: 'last_seen' }),
         all('bn_error_groups', '*', { order: 'last_seen' }),
         all('bn_error_reports', 'id,group_id,install_id,created_at,bimnexus_version,kind', { gte: ['created_at', since60t] }),
         all('bn_install_days', 'install_id,day', { gte: ['day', since60] }),
         (async () => { const r = await sb.from('bn_admin_audit').select('*').order('at', { ascending: false }).limit(300); return r.error ? [] : (r.data || []); })(),
-        all('bn_admins', '*', { optional: true })
+        all('bn_admins', '*', { optional: true }),
+        all('bn_downloads', 'id,email,name,company,department,purpose,version,created_at', { order: 'created_at', optional: true })   // optional: before migration 05
       ]);
       // test reports (Preferences ▸ Reports ▸ Send test) stay visible under Errors but are left out of every count
       const kinds = {};
       reports.forEach((r) => { (kinds[r.group_id] = kinds[r.group_id] || new Set()).add(r.kind); });
       groups.forEach((g) => { const k = kinds[g.id]; g._test = /\(test\)\s*$/i.test(g.tool || '') || !!(k && k.size === 1 && k.has('test')); });
       const realReports = reports.filter((r) => r.kind !== 'test');
-      Object.assign(D, { installs, groups, reports, realReports, days, audit, admins });
+      Object.assign(D, { installs, groups, reports, realReports, days, audit, admins, downloads });
       const per = {}, act = {};
       realReports.forEach((r) => { if (r.install_id) per[r.install_id] = (per[r.install_id] || 0) + 1; });
       days.forEach((d) => { act[d.install_id] = (act[d.install_id] || 0) + 1; });
@@ -589,7 +613,7 @@
   }
 
   // ---------------------------------------------------------------- navigation
-  const TITLES = { overview: 'Overview', users: 'Users', errors: 'Errors', releases: 'Releases', activity: 'Activity', team: 'Team', profile: 'Profile' };
+  const TITLES = { overview: 'Overview', users: 'Users', downloads: 'Downloads', errors: 'Errors', releases: 'Releases', activity: 'Activity', team: 'Team', profile: 'Profile' };
   function go(p) {
     if (!TITLES[p]) p = 'overview';
     document.querySelectorAll('[data-page]').forEach((s) => show(s, s.dataset.page === p));
@@ -615,13 +639,13 @@
   $('gSearch').addEventListener('input', () => {
     const q = $('gSearch').value.trim();
     const page = document.querySelector('#nav button.on').dataset.p;
-    if (q && page !== 'users' && page !== 'errors') go(D.groups.some((g) => match(g, q, ['tool', 'error_type', 'message'])) && !D.installs.some((i) => match(i, q, ['pc_name', 'user_name', 'company'])) ? 'errors' : 'users');
-    renderUsers(); renderErrors();
+    if (q && page !== 'users' && page !== 'errors' && page !== 'downloads') go(D.groups.some((g) => match(g, q, ['tool', 'error_type', 'message'])) && !D.installs.some((i) => match(i, q, ['pc_name', 'user_name', 'company'])) ? 'errors' : 'users');
+    renderUsers(); renderErrors(); renderDownloads();
   });
   const match = (o, q, keys) => !q || keys.some((k) => (o[k] || '').toString().toLowerCase().includes(q.toLowerCase()));
 
   function renderAll() {
-    renderOverview(); renderUsers(); renderErrors(); renderReleases(); renderActivity(); renderTeam(); renderProfile();
+    renderOverview(); renderUsers(); renderDownloads(); renderErrors(); renderReleases(); renderActivity(); renderTeam(); renderProfile();
     const open = D.groups.filter((g) => g.status === 'new' && !g._test).length;
     $('errBadge').textContent = open; show('errBadge', open > 0);
   }
@@ -655,6 +679,9 @@
     const R = D.realReports;
     const r7 = R.filter((r) => now - new Date(r.created_at).getTime() <= 7 * DAY).length, rp = R.filter((r) => { const a = now - new Date(r.created_at).getTime(); return a > 7 * DAY && a <= 14 * DAY; }).length;
     delta($('kErrS'), r7, rp, false); $('kErrS').prepend(h('span', { text: r7 + ' reports · ' }));
+    const dl = D.downloads || [], d7 = dl.filter((d) => now - new Date(d.created_at).getTime() <= 7 * DAY).length,
+      dp = dl.filter((d) => { const a = now - new Date(d.created_at).getTime(); return a > 7 * DAY && a <= 14 * DAY; }).length;
+    $('kDl').textContent = d7; delta($('kDlS'), d7, dp, true); $('kDlS').prepend(h('span', { text: new Set(dl.map((d) => d.email)).size + ' people in total · ' }));
 
     // needs attention
     const at = $('attn'); at.replaceChildren();
@@ -750,7 +777,7 @@
   window.addEventListener('resize', () => { clearTimeout(window._rz); window._rz = setTimeout(renderCharts, 150); });
 
   // ---------------------------------------------------------------- tables
-  const SORT = { users: { k: 'last_seen', d: -1 }, errors: { k: 'last_seen', d: -1 } };
+  const SORT = { users: { k: 'last_seen', d: -1 }, errors: { k: 'last_seen', d: -1 }, downloads: { k: 'created_at', d: -1 } };
   function sortRows(rows, s) {
     return rows.slice().sort((a, b) => {
       const x = a[s.k], y = b[s.k];
@@ -768,6 +795,7 @@
   function fillSelect(sel, values, label) { const cur = sel.value; sel.replaceChildren(h('option', { value: '', text: label })); values.forEach((v) => sel.append(h('option', { value: v, text: v }))); sel.value = values.includes(cur) ? cur : ''; }
   function fillFilters() {
     fillSelect($('uVer'), [...new Set(D.installs.map((i) => i.bimnexus_version).filter(Boolean))].sort((a, b) => cmpVer(b, a)), 'All versions');
+    fillSelect($('dPurpose'), [...new Set((D.downloads || []).map((d) => d.purpose).filter(Boolean))].sort(), 'All purposes');
     fillSelect($('eTool'), [...new Set(D.groups.map((g) => g.tool).filter(Boolean))].sort(), 'All tools');
     fillSelect($('eVer'), [...new Set(D.groups.flatMap((g) => g.versions || []))].sort((a, b) => cmpVer(b, a)), 'All versions');
   }
@@ -801,6 +829,36 @@
   sortable('uTable', 'users', renderUsers);
   $('uCsv').onclick = () => csv('bimnexus-users.csv', ['PC name', 'Name', 'Company', 'BIMNEXUS', 'Revit', 'Windows', 'Country', 'First seen', 'Last used', 'Days active (60)', 'Errors (60)', 'Note'],
     usersRows().map((i) => [i.pc_name, i.user_name, i.company, i.bimnexus_version, i.revit_versions, i.windows_version, i.country, i.first_seen, i.last_seen, i._days, i._errors, i.note]));
+
+  // ---------------------------------------------------------------- downloads (website)
+  function downloadRows() {
+    const q = $('gSearch').value.trim(), f = $('dFilter').value, p = $('dPurpose').value;
+    let rows = (D.downloads || []).filter((d) => match(d, q, ['name', 'email', 'company', 'department', 'purpose']));
+    if (f === '1') { const mid = localMidnight(); rows = rows.filter((d) => new Date(d.created_at).getTime() >= mid); }
+    else if (f) rows = rows.filter((d) => Date.now() - new Date(d.created_at).getTime() <= +f * DAY);
+    if (p) rows = rows.filter((d) => d.purpose === p);
+    if ($('dUnique').checked) {   // newest row per e-mail
+      const seen = new Set(); rows = rows.slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).filter((d) => !seen.has(d.email) && seen.add(d.email));
+    }
+    return sortRows(rows, SORT.downloads);
+  }
+  function renderDownloads() {
+    const all = D.downloads || [], rows = downloadRows(), tb = $('dTable').tBodies[0]; tb.replaceChildren(); markSort('dTable', SORT.downloads);
+    $('dCount').textContent = rows.length + ' of ' + all.length + ' downloads · ' + new Set(rows.map((d) => d.email)).size + ' people';
+    rows.forEach((d) => tb.append(h('tr', null,
+      h('td', null, h('div', { class: 'who' }, avatar(d.name || d.email), h('div', null, h('b', { text: d.name || '—' }),
+        h('small', null, /^[^\s@<>"']+@[^\s@<>"']+$/.test(d.email || '') ? h('a', { href: 'mailto:' + d.email, text: d.email, style: 'color:inherit' }) : (d.email || ''))))),
+      h('td', { text: d.company || '—' }), h('td', { text: d.department || '—' }), h('td', { text: d.purpose || '—' }),
+      h('td', { text: d.version ? 'v' + d.version : '—' }),
+      h('td', { text: ago(d.created_at), title: fmtTime(d.created_at) }))));
+    if (!rows.length) tb.append(h('tr', null, h('td', { colspan: 6, class: 'empty', text: all.length ? 'No download matches.' : 'No website downloads yet (or migration 05 is not installed).' })));
+    const count = (k, none) => { const m = {}; all.forEach((d) => { const v = d[k] || none; m[v] = (m[v] || 0) + 1; }); return m; };
+    bars($('bDept'), count('department', '(not given)')); bars($('bPurpose'), count('purpose', '(not given)'));
+  }
+  ['dFilter', 'dPurpose', 'dUnique'].forEach((id) => $(id).addEventListener('change', renderDownloads));
+  sortable('dTable', 'downloads', renderDownloads);
+  $('dCsv').onclick = () => csv('bimnexus-downloads.csv', ['Date', 'Name', 'E-mail', 'Company', 'Department', 'Purpose', 'Version'],
+    downloadRows().map((d) => [d.created_at, d.name, d.email, d.company, d.department, d.purpose, d.version]));
 
   function errorRows() {
     const q = $('gSearch').value.trim(), f = $('eFilter').value, t = $('eTool').value, v = $('eVer').value;

@@ -256,7 +256,7 @@
           <div class="card kpi"><div class="l">Open errors</div><div class="v" id="kErr">—</div><div class="s" id="kErrS"></div></div>
         </div>
         <div class="grid g-21">
-          <div class="card"><div class="card-h"><h2>Active installs per day</h2><span class="muted" style="font-size:12px">last 30 days</span></div><div class="chart" id="cActive"></div></div>
+          <div class="card"><div class="card-h"><h2>Active installs per day</h2><span class="muted" style="font-size:12px" title="Supabase counts days in UTC (Dubai: 4 am)">last 30 days · UTC days</span></div><div class="chart" id="cActive"></div></div>
           <div class="card"><div class="card-h"><h2>Needs attention</h2></div><div class="list" id="attn"></div></div>
         </div>
         <div class="grid g-2">
@@ -412,7 +412,11 @@
     if (m < 1) return 'just now'; if (m < 60) return Math.round(m) + ' min ago'; if (m < 1440) return Math.round(m / 60) + ' h ago';
     const d = Math.round(m / 1440); return d === 1 ? 'yesterday' : d < 60 ? d + ' days ago' : fmtDate(s);
   };
+  // dayKey: UTC day, as stored in bn_install_days (Supabase current_date). localKey: the day on this PC (reports, KPIs).
   const dayKey = (t) => new Date(t).toISOString().slice(0, 10);
+  const localKey = (t) => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const keyDate = (k) => new Date(k + 'T00:00');   // "2026-12-02" → that day, local midnight (for labels)
+  const localMidnight = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
   const ver = (v) => (v || '').replace(/[^0-9.]/g, '').split('.').map((x) => parseInt(x, 10) || 0);
   const cmpVer = (a, b) => { const x = ver(a), y = ver(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
   const initials = (s) => (s || '?').replace(/[^A-Za-z0-9 \-_.@]/g, '').split(/[\s\-_.@]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
@@ -428,7 +432,8 @@
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
   function toast(msg) { const t = h('div', { class: 'toast', text: msg }); document.body.append(t); setTimeout(() => t.remove(), 2600); }
   function csv(name, head, rows) {
-    const q = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    // names / companies come from any PC: a cell starting with = + - @ (or tab / CR) would run as a formula in Excel
+    const q = (v) => { let s = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const text = [head.map(q).join(',')].concat(rows.map((r) => r.map(q).join(','))).join('\n');
     const a = h('a', { href: URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })), download: name });
     document.body.append(a); a.click(); a.remove();
@@ -452,8 +457,12 @@
   }
   function connect(url, key) {
     sb = window.supabase.createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+    // No Supabase call inside this callback (supabase-js v2 can hang): hand over with setTimeout.
     sb.auth.onAuthStateChange((ev, session) => {
-      if (ev === 'SIGNED_IN' && session && !ME) { history.replaceState(null, '', location.pathname); afterLogin(session); }
+      if (ev === 'SIGNED_IN' && session && !ME) {
+        if (/access_token|[?&]code=|error_description/.test(location.hash + location.search)) history.replaceState(null, '', location.pathname);
+        setTimeout(() => afterLogin(session), 0);
+      }
     });
   }
   function showLogin() { show('loginView', true); show('app', false); show('noAccess', false); setTimeout(() => $('lEmail').focus(), 50); }
@@ -491,18 +500,27 @@
   const signOut = async () => { await sb.auth.signOut(); location.reload(); };
   $('naOut').onclick = signOut; $('pfOut').onclick = signOut;
 
+  // verifyOtp, the SIGNED_IN event and a restored session can all arrive here: only the first one runs
+  let loggingIn = false;
   async function afterLogin(session) {
-    if (ME) return;
-    show('loginView', false);
-    // the profile function exists after the second migration; fall back to the simple admin check before it
-    let me = null;
-    const r = await sb.rpc('bn_admin_me');
-    if (!r.error) me = r.data;
-    else {
-      const a = await sb.rpc('bn_is_telemetry_admin');
-      me = { admin: a.data === true, email: session.user.email, legacy: true };
-    }
-    if (!me || !me.admin) { show('noAccess', true); return; }
+    if (ME || loggingIn || !session) return;
+    loggingIn = true;
+    try {
+      show('loginView', false);
+      // the profile function exists after the second migration; fall back to the simple admin check before it
+      let me = null;
+      const r = await sb.rpc('bn_admin_me');
+      if (!r.error) me = r.data;
+      else {
+        const a = await sb.rpc('bn_is_telemetry_admin');
+        if (a.error) { showLogin(); lMsg('Could not check access: ' + a.error.message, 'err'); return; }
+        me = { admin: a.data === true, email: session.user.email, legacy: true };
+      }
+      if (!me || !me.admin) { show('noAccess', true); return; }
+      openConsole(session, me);
+    } finally { loggingIn = false; }
+  }
+  function openConsole(session, me) {
     ME = Object.assign({ email: session.user.email }, me, { id: session.user.id });
     renderMe();
     show('app', true);
@@ -525,7 +543,7 @@
     return out;
   }
   let loading = false;
-  async function load() {
+  async function load(force) {
     if (loading) return; loading = true;
     $('refreshBtn').disabled = true;
     try {
@@ -533,17 +551,23 @@
       const [installs, groups, reports, days, audit, admins] = await Promise.all([
         all('bn_installs', '*', { order: 'last_seen' }),
         all('bn_error_groups', '*', { order: 'last_seen' }),
-        all('bn_error_reports', 'id,group_id,install_id,created_at,bimnexus_version', { gte: ['created_at', since60t] }),
+        all('bn_error_reports', 'id,group_id,install_id,created_at,bimnexus_version,kind', { gte: ['created_at', since60t] }),
         all('bn_install_days', 'install_id,day', { gte: ['day', since60] }),
         (async () => { const r = await sb.from('bn_admin_audit').select('*').order('at', { ascending: false }).limit(300); return r.error ? [] : (r.data || []); })(),
         all('bn_admins', '*', { optional: true })
       ]);
-      Object.assign(D, { installs, groups, reports, days, audit, admins });
+      // test reports (Preferences ▸ Reports ▸ Send test) stay visible under Errors but are left out of every count
+      const kinds = {};
+      reports.forEach((r) => { (kinds[r.group_id] = kinds[r.group_id] || new Set()).add(r.kind); });
+      groups.forEach((g) => { const k = kinds[g.id]; g._test = /\(test\)\s*$/i.test(g.tool || '') || !!(k && k.size === 1 && k.has('test')); });
+      const realReports = reports.filter((r) => r.kind !== 'test');
+      Object.assign(D, { installs, groups, reports, realReports, days, audit, admins });
       const per = {}, act = {};
-      reports.forEach((r) => { if (r.install_id) per[r.install_id] = (per[r.install_id] || 0) + 1; });
+      realReports.forEach((r) => { if (r.install_id) per[r.install_id] = (per[r.install_id] || 0) + 1; });
       days.forEach((d) => { act[d.install_id] = (act[d.install_id] || 0) + 1; });
       installs.forEach((i) => { i._errors = per[i.install_id] || 0; i._days = act[i.install_id] || 0; i._label = i.user_name || i.pc_name || 'Unknown PC'; });
-      if (!D.releases) await loadReleases();
+      // GitHub allows 60 calls an hour without a key: Refresh button or every 10 min, not on each auto refresh
+      if (!D.releases || force || Date.now() - relAt > 10 * 60000) await loadReleases();
       D.latest = (D.releases && D.releases[0] && D.releases[0].v) || installs.map((i) => i.bimnexus_version).filter(Boolean).sort(cmpVer).pop() || null;
       fillFilters(); renderAll();
       $('pSub').textContent = 'Updated ' + new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
@@ -551,15 +575,17 @@
       toast('Could not load: ' + (e.message || e));
     } finally { loading = false; $('refreshBtn').disabled = false; }
   }
+  let relAt = 0;
   async function loadReleases() {
+    relAt = Date.now();
     try {
       const r = await fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=50');
-      if (!r.ok) return;
+      if (!r.ok) return;   // keep the list we already have
       D.releases = (await r.json()).filter((x) => !x.draft).map((x) => ({
         v: (x.tag_name || '').replace(/^v/, ''), date: x.published_at, url: x.html_url,
         dl: (x.assets || []).filter((a) => /\.exe$/i.test(a.name)).reduce((s, a) => s + a.download_count, 0)
       })).sort((a, b) => cmpVer(b.v, a.v));
-    } catch (e) { D.releases = null; }
+    } catch (e) { /* offline: keep the list we already have */ }
   }
 
   // ---------------------------------------------------------------- navigation
@@ -577,7 +603,7 @@
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go); });
   $('meBtn').onclick = () => go('profile');
   $('menuBtn').onclick = () => $('side').classList.toggle('open');
-  $('refreshBtn').onclick = () => load();
+  $('refreshBtn').onclick = () => load(true);
   let timer = null;
   $('auto').checked = store.get('auto') === '1';
   const setAuto = () => { clearInterval(timer); timer = $('auto').checked ? setInterval(() => { if (!document.hidden && $('drawer').classList.contains('hidden')) load(); }, 60000) : null; store.set('auto', $('auto').checked ? '1' : ''); };
@@ -596,7 +622,7 @@
 
   function renderAll() {
     renderOverview(); renderUsers(); renderErrors(); renderReleases(); renderActivity(); renderTeam(); renderProfile();
-    const open = D.groups.filter((g) => g.status === 'new').length;
+    const open = D.groups.filter((g) => g.status === 'new' && !g._test).length;
     $('errBadge').textContent = open; show('errBadge', open > 0);
   }
 
@@ -611,32 +637,37 @@
   }
   function renderOverview() {
     const I = D.installs, now = Date.now();
-    const today = dayKey(now);
     const actSet = (from, to) => new Set(D.days.filter((d) => d.day > dayKey(now - from * DAY) && d.day <= dayKey(now - to * DAY)).map((d) => d.install_id)).size;
     $('kInst').textContent = I.length;
     const newWeek = I.filter((i) => now - new Date(i.first_seen).getTime() <= 7 * DAY).length;
     $('kInstS').textContent = newWeek + ' new this week · ' + I.filter((i) => i.user_name || i.company).length + ' with a name';
     const a7 = actSet(7, 0), p7 = actSet(14, 7);
     $('kAct').textContent = a7; delta($('kActS'), a7, p7, true);
-    const t = new Set(D.days.filter((d) => d.day === today).map((d) => d.install_id)).size;
+    // today = since midnight on this PC (last_seen); bn_install_days only knows UTC days
+    const mid = localMidnight();
+    const t = I.filter((i) => i.last_seen && new Date(i.last_seen).getTime() >= mid).length;
     $('kToday').textContent = t; $('kTodayS').textContent = pct(t, I.length) + '% of all installs';
     const onLat = D.latest ? I.filter((i) => cmpVer(i.bimnexus_version, D.latest) >= 0).length : 0;
     $('kLat').textContent = I.length ? pct(onLat, I.length) + '%' : '—';
     $('kLatS').textContent = D.latest ? 'v' + D.latest + ' · ' + onLat + ' of ' + I.length : 'latest version unknown';
-    const open = D.groups.filter((g) => g.status === 'new' || g.status === 'fixing');
+    const open = D.groups.filter((g) => (g.status === 'new' || g.status === 'fixing') && !g._test);
     $('kErr').textContent = open.length;
-    const r7 = D.reports.filter((r) => now - new Date(r.created_at).getTime() <= 7 * DAY).length, rp = D.reports.filter((r) => { const a = now - new Date(r.created_at).getTime(); return a > 7 * DAY && a <= 14 * DAY; }).length;
+    const R = D.realReports;
+    const r7 = R.filter((r) => now - new Date(r.created_at).getTime() <= 7 * DAY).length, rp = R.filter((r) => { const a = now - new Date(r.created_at).getTime(); return a > 7 * DAY && a <= 14 * DAY; }).length;
     delta($('kErrS'), r7, rp, false); $('kErrS').prepend(h('span', { text: r7 + ' reports · ' }));
 
     // needs attention
     const at = $('attn'); at.replaceChildren();
     const items = [];
-    const fresh = D.groups.filter((g) => g.status === 'new' && now - new Date(g.first_seen).getTime() < DAY);
+    const fresh = D.groups.filter((g) => g.status === 'new' && !g._test && now - new Date(g.first_seen).getTime() < DAY);
     if (fresh.length) items.push(['bad', fresh.length + ' new error' + (fresh.length > 1 ? 's' : '') + ' in the last 24 h', fresh.map((g) => g.tool).slice(0, 3).join(', '), () => { $('eFilter').value = 'new'; go('errors'); renderErrors(); }]);
     const wide = open.filter((g) => g.installs >= 3).sort((a, b) => b.installs - a.installs)[0];
     if (wide) items.push(['bad', wide.tool + ' fails on ' + wide.installs + ' PCs', short(wide.error_type), () => openGroup(wide)]);
-    const reopened = D.audit.filter((a) => a.action === 'error.status' && a.detail && a.detail.to === 'new' && a.detail.from === 'fixed').length;
-    if (reopened) items.push(['warn', reopened + ' fixed error' + (reopened > 1 ? 's' : '') + ' came back', 'reported again from the fixed version', () => { $('eFilter').value = 'new'; go('errors'); renderErrors(); }]);
+    // reopened_at is set by migration 04 when a report comes from the "Fixed in" version or newer; cleared when an admin changes the status
+    const back = D.groups.filter((g) => g.status === 'new' && g.reopened_at && !g._test).sort((a, b) => new Date(b.reopened_at) - new Date(a.reopened_at));
+    if (back.length) items.push(['bad', back.length + ' fixed error' + (back.length > 1 ? 's' : '') + ' came back',
+      back.map((g) => g.tool + (g.fixed_in ? ' (fixed in ' + g.fixed_in + ')' : '')).slice(0, 3).join(', '),
+      () => back.length === 1 ? openGroup(back[0]) : (($('eFilter').value = 'new'), go('errors'), renderErrors())]);
     const old = D.latest ? I.filter((i) => cmpVer(i.bimnexus_version, D.latest) < 0 && isActive(i, 30)).length : 0;
     if (old) items.push(['warn', old + ' active install' + (old > 1 ? 's' : '') + ' not on v' + D.latest, 'they miss the latest fixes', () => { $('uFilter').value = 'old'; go('users'); renderUsers(); }]);
     const idle = I.filter((i) => !isActive(i, 30)).length;
@@ -666,13 +697,14 @@
   }
 
   // line / bar charts (SVG, sized from the box)
-  function series(list, key) { const m = {}; list.forEach((x) => { const k = key(x); m[k] = (m[k] || 0) + 1; }); const out = []; for (let k = 29; k >= 0; k--) { const d = dayKey(Date.now() - k * DAY); out.push([d, m[d] || 0]); } return out; }
+  // per local day (reports have a time); keys from localKey
+  function series(list, key) { const m = {}; list.forEach((x) => { const k = key(x); m[k] = (m[k] || 0) + 1; }); const out = []; for (let k = 29; k >= 0; k--) { const d = localKey(Date.now() - k * DAY); out.push([d, m[d] || 0]); } return out; }
   function renderCharts() {
     if ($('cActive').offsetParent === null) return;
     const act = {}; D.days.forEach((d) => { act[d.day] = (act[d.day] || 0) + 1; });
     const s1 = []; for (let k = 29; k >= 0; k--) { const d = dayKey(Date.now() - k * DAY); s1.push([d, act[d] || 0]); }
     lineChart($('cActive'), s1, 'installs');
-    barChart($('cErr'), series(D.reports, (r) => dayKey(r.created_at)), 'reports');
+    barChart($('cErr'), series(D.realReports || [], (r) => localKey(r.created_at)), 'reports');
   }
   function frame(box, data) {
     box.replaceChildren();
@@ -681,7 +713,7 @@
     const svg = svgEl('svg', { width: W, height: H, role: 'img' });
     const y = (v) => H - m.b - (v / max) * (H - m.t - m.b);
     [0, .5, 1].forEach((f) => { const v = Math.round(max * f); svg.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: 'var(--line)' })); const t = svgEl('text', { x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end' }); t.textContent = v; svg.append(t); });
-    [0, Math.floor(data.length / 2), data.length - 1].forEach((i) => { const t = svgEl('text', { x: m.l + i * (W - m.l - m.r) / (data.length - 1), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === data.length - 1 ? 'end' : 'middle' }); t.textContent = new Date(data[i][0]).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); svg.append(t); });
+    [0, Math.floor(data.length / 2), data.length - 1].forEach((i) => { const t = svgEl('text', { x: m.l + i * (W - m.l - m.r) / (data.length - 1), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === data.length - 1 ? 'end' : 'middle' }); t.textContent = keyDate(data[i][0]).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); svg.append(t); });
     box.append(svg);
     const tip = h('div', { class: 'tip hidden' }); box.append(tip);
     return { svg, W, H, m, y, tip, x: (i) => m.l + i * (W - m.l - m.r) / (data.length - 1) };
@@ -690,7 +722,7 @@
     const r = svgEl('rect', { x: f.m.l, y: f.m.t, width: f.W - f.m.l - f.m.r, height: f.H - f.m.t - f.m.b, fill: 'transparent' });
     r.addEventListener('pointermove', (e) => {
       const bx = f.svg.getBoundingClientRect(); const i = Math.max(0, Math.min(data.length - 1, Math.round((e.clientX - bx.left - f.m.l) / ((f.W - f.m.l - f.m.r) / (data.length - 1)))));
-      f.tip.replaceChildren(h('b', { text: data[i][1] + ' ' + label }), h('div', { class: 'muted', text: new Date(data[i][0]).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) }));
+      f.tip.replaceChildren(h('b', { text: data[i][1] + ' ' + label }), h('div', { class: 'muted', text: keyDate(data[i][0]).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) }));
       show(f.tip, true); f.tip.style.left = Math.min(f.W - 120, Math.max(0, f.x(i) - 50)) + 'px'; f.tip.style.top = Math.max(0, f.y(data[i][1]) - 52) + 'px';
     });
     r.addEventListener('pointerleave', () => show(f.tip, false));
@@ -778,12 +810,14 @@
     if (v) rows = rows.filter((g) => (g.versions || []).includes(v));
     return sortRows(rows, SORT.errors);
   }
-  function trend(g, n) { const m = {}; D.reports.forEach((r) => { if (r.group_id === g.id) { const k = dayKey(r.created_at); m[k] = (m[k] || 0) + 1; } }); const out = []; for (let k = n - 1; k >= 0; k--) out.push(m[dayKey(Date.now() - k * DAY)] || 0); return out; }
+  function trend(g, n) { const m = {}; D.reports.forEach((r) => { if (r.group_id === g.id) { const k = localKey(r.created_at); m[k] = (m[k] || 0) + 1; } }); const out = []; for (let k = n - 1; k >= 0; k--) out.push(m[localKey(Date.now() - k * DAY)] || 0); return out; }
   function renderErrors() {
     const rows = errorRows(), tb = $('eTable').tBodies[0]; tb.replaceChildren(); markSort('eTable', SORT.errors);
     $('eCount').textContent = rows.length + ' groups · ' + rows.reduce((s, g) => s + g.count, 0) + ' reports';
     rows.forEach((g) => tb.append(h('tr', { class: 'click', onclick: () => openGroup(g) },
-      h('td', null, h('span', { class: 'pill ' + g.status, text: g.status + (g.status === 'fixed' && g.fixed_in ? ' · ' + g.fixed_in : '') })),
+      h('td', null, h('span', { class: 'pill ' + g.status, text: g.status + (g.status === 'fixed' && g.fixed_in ? ' · ' + g.fixed_in : '') }),
+        g.status === 'new' && g.reopened_at ? h('span', { class: 'pill old', style: 'margin-left:6px', text: 'came back', title: 'Reported again from ' + (g.last_version || '?') + (g.fixed_in ? ' (fixed in ' + g.fixed_in + ')' : '') }) : null,
+        g._test ? h('span', { class: 'pill', style: 'margin-left:6px', text: 'test', title: 'Send test reports: not counted' }) : null),
       h('td', null, h('b', { text: g.tool || '—', style: 'font-weight:600' }), h('div', { class: 'muted', style: 'font-size:12px;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: g.message || '' })),
       h('td', { class: 'mono', text: short(g.error_type) || '—' }),
       h('td', null, spark(trend(g, 14))),
@@ -800,7 +834,7 @@
   function renderReleases() {
     const tb = $('rTable').tBodies[0]; tb.replaceChildren();
     const inst = {}; D.installs.forEach((i) => { inst[i.bimnexus_version] = (inst[i.bimnexus_version] || 0) + 1; });
-    const errs = {}; D.groups.filter((g) => g.status === 'new' || g.status === 'fixing').forEach((g) => (g.versions || []).forEach((v) => { errs[v] = (errs[v] || 0) + 1; }));
+    const errs = {}; D.groups.filter((g) => (g.status === 'new' || g.status === 'fixing') && !g._test).forEach((g) => (g.versions || []).forEach((v) => { errs[v] = (errs[v] || 0) + 1; }));
     const list = D.releases || [];
     list.forEach((r, i) => tb.append(h('tr', null,
       h('td', null, h('b', { text: 'v' + r.v, style: 'font-weight:600' }), i === 0 ? h('span', { class: 'pill latest', style: 'margin-left:8px', text: 'latest' }) : null),
@@ -813,6 +847,7 @@
   // ---------------------------------------------------------------- activity
   const ACTIONS = {
     'error.status': (a) => ['info', 'changed ' + (a.detail && a.detail.tool || a.target) + ' to ' + (a.detail && a.detail.to || '?') + (a.detail && a.detail.fixed_in ? ' (fixed in ' + a.detail.fixed_in + ')' : '')],
+    'error.reopen': (a) => ['bad', 'reopened ' + (a.detail && a.detail.tool || a.target) + ': reported again from ' + (a.detail && a.detail.version || '?') + (a.detail && a.detail.fixed_in ? ' (fixed in ' + a.detail.fixed_in + ')' : '')],
     'error.note': (a) => ['info', 'wrote a note on ' + (a.detail && a.detail.tool || a.target)],
     'install.note': (a) => ['info', 'wrote a note on ' + a.target],
     'install.delete': (a) => ['warn', 'deleted the install ' + a.target],
@@ -824,7 +859,7 @@
   function activityItem(a) {
     const [tone, text] = (ACTIONS[a.action] || (() => ['', a.action]))(a);
     const admin = D.admins.find((x) => x.user_id === a.admin_id);
-    const who = (admin && (admin.display_name || admin.email)) || a.admin_email || 'An admin';
+    const who = (admin && (admin.display_name || admin.email)) || a.admin_email || (a.admin_id ? 'An admin' : 'BIMNEXUS');
     return h('div', { class: 'li' }, h('i', { class: 'dot ' + tone }), h('div', { class: 'grow' }, h('div', null, h('b', { text: who, style: 'font-weight:600' }), ' ' + text), h('div', { class: 'muted', style: 'font-size:12px', text: fmtTime(a.at) })));
   }
   function renderActivity() {
@@ -953,7 +988,7 @@
     } });
     openDrawer([h('div', { class: 'who' }, avatar(i._label, null, 'lg'), h('div', null, h('h1', { text: i.user_name || i.pc_name || 'Unknown PC', style: 'font-size:19px' }), h('div', { class: 'muted', text: [i.company, i.pc_name].filter(Boolean).join(' · ') })))],
       [h('div', { class: 'facts' }, fact('PC name', i.pc_name), fact('BIMNEXUS', i.bimnexus_version), fact('Revit', i.revit_versions), fact('Windows', i.windows_version), fact('Country · language', [i.country, i.language].filter(Boolean).join(' · ')), fact('First seen', fmtDate(i.first_seen)), fact('Last used', fmtTime(i.last_seen)), fact('Install ID', (i.install_id || '').slice(0, 8) + '…')),
-       section('Active days · last 30', grid, h('div', { class: 'muted', style: 'font-size:12px;margin-top:6px', text: days.size + ' of 30 days' })),
+       section('Active days · last 30 (UTC days)', grid, h('div', { class: 'muted', style: 'font-size:12px;margin-top:6px', text: days.size + ' of 30 days' })),
        section('Errors', errList),
        section('Admin note', note, h('div', { style: 'margin-top:8px' }, saveNote)),
        h('div', { style: 'border-top:1px solid var(--line);padding-top:14px' }, del)]);
@@ -992,7 +1027,7 @@
          h('label', { class: 'l', style: 'margin-top:10px' }, 'Admin note', note),
          h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px' }, save, quick('Mark fixing', 'fixing'), quick('Mark fixed', 'fixed'), quick('Ignore', 'ignored'), copy, msg)),
        section('Reports per day · last 30', chart), section('Latest reports', reps)]);
-    barChart(chart, series(D.reports.filter((r) => r.group_id === g.id), (r) => dayKey(r.created_at)), 'reports');
+    barChart(chart, series(D.reports.filter((r) => r.group_id === g.id), (r) => localKey(r.created_at)), 'reports');
     const { data, error } = await sb.from('bn_error_reports').select('*').eq('group_id', g.id).order('created_at', { ascending: false }).limit(50);
     reps.replaceChildren();
     if (error) { reps.append(h('div', { class: 'msg err', text: error.message })); return; }

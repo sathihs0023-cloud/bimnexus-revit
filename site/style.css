@@ -194,7 +194,7 @@ h2{font-size:clamp(30px,3.9vw,50px);line-height:1.08;letter-spacing:-.03em;font-
 /* author */
 .author{display:grid;grid-template-columns:auto 1fr auto;gap:36px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:22px;padding:40px;box-shadow:var(--shadow);position:relative;overflow:hidden}
 .author::before{content:"";position:absolute;right:-120px;top:-120px;width:340px;height:340px;border-radius:50%;background:radial-gradient(closest-side,var(--blue-50),transparent)}
-.avatar{width:108px;height:108px;border-radius:28px;background:linear-gradient(135deg,var(--teal),var(--blue));color:#fff;display:grid;place-items:center;font:800 38px/1 Inter,sans-serif;letter-spacing:-.02em;box-shadow:0 16px 36px -16px rgba(8,124,245,.8);position:relative}
+.avatar{width:140px;height:140px;border-radius:50%;object-fit:cover;display:block;padding:4px;background:linear-gradient(135deg,var(--teal),var(--blue));box-shadow:0 16px 36px -16px rgba(8,124,245,.8);position:relative}
 .author h3{font-size:28px;letter-spacing:-.02em}
 .author .role{font:600 12.5px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--blue);margin:6px 0 10px}
 .author p{color:var(--ink-2);max-width:560px}

@@ -73,6 +73,29 @@
     if (focus) tabs[n].focus();
   }
 
+  /* ---------- tool showcase: list on the left, one panel at a time ---------- */
+  $$('[data-tabs]').forEach(function (box) {
+    var bs = $$('[role="tab"]', box), ps = $$('.sc-p', box);
+    function pick(n, focus) {
+      bs.forEach(function (b, i) { var on = i === n; b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; });
+      ps.forEach(function (p, i) {
+        var on = i === n, v = p.querySelector('video');
+        p.classList.toggle('on', on);
+        if (v) { if (on && !reduce) { ensureSrc(v); var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); } else v.pause(); }
+      });
+      if (focus) bs[n].focus();
+      if (window.innerWidth <= 1024) bs[n].scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+    }
+    bs.forEach(function (b, i) {
+      b.addEventListener('click', function () { pick(i); });
+      b.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); pick((i + 1) % bs.length, true); }
+        if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); pick((i - 1 + bs.length) % bs.length, true); }
+      });
+      b.tabIndex = i === 0 ? 0 : -1;
+    });
+  });
+
   /* ---------- copy ---------- */
   $$('[data-copy]').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -99,7 +122,7 @@
         if (!d || !d.tag_name) return null;
         var assets = (d.assets || []).filter(function (a) { return /\.exe$/i.test(a.name); });
         var a = assets.filter(function (x) { return /setup/i.test(x.name); })[0] || assets[0];
-        release = { version: String(d.tag_name).replace(/^v/i, ''), url: a ? a.browser_download_url : null, file: a ? a.name : null };
+        release = { version: String(d.tag_name).replace(/^v/i, ''), url: a ? a.browser_download_url : null, file: a ? a.name : null, size: a ? a.size : 0 };
         $$('.js-ver').forEach(function (e) { e.textContent = release.version; });
         return release;
       })
@@ -135,7 +158,87 @@
   function show(step) {
     s1.hidden = step !== 1; s2.hidden = step !== 2; s3.hidden = step !== 3;
     $('#p1').classList.toggle('on', step >= 1); $('#p2').classList.toggle('on', step >= 2); $('#p3').classList.toggle('on', step >= 3);
+    [1, 2, 3].forEach(function (n) {
+      var li = $('#st' + n);
+      li.classList.toggle('on', n === step); li.classList.toggle('ok', n < step || step === 3);
+      if (n === step) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
+    });
   }
+
+  /* chips: a row of buttons that writes one value into a hidden input */
+  function setChip(id, val) {
+    $('#' + id).value = val || '';
+    $$('.pick[data-for="' + id + '"] button').forEach(function (b) { b.setAttribute('aria-pressed', b.textContent === val ? 'true' : 'false'); });
+  }
+  $$('.pick').forEach(function (g) {
+    var id = g.getAttribute('data-for');
+    $$('button', g).forEach(function (b) {
+      b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', function () { setChip(id, b.textContent); g.classList.remove('bad'); });
+    });
+  });
+
+  $$('#fName, #fEmail').forEach(function (f) { f.addEventListener('input', function () { f.classList.remove('bad'); }); });
+
+  /* code boxes: one digit each; paste, arrows and backspace move between them */
+  var OTP_LEN = 6, otpT = null, boxes = $('#otpBoxes');
+  function otpInputs() { return $$('input', boxes); }
+  function otpBuild(n) {
+    boxes.innerHTML = '';
+    for (var i = 0; i < n; i++) {
+      var b = document.createElement('input');
+      b.inputMode = 'numeric'; b.maxLength = 2; b.autocomplete = i === 0 ? 'one-time-code' : 'off';
+      b.setAttribute('aria-label', 'Digit ' + (i + 1));
+      boxes.appendChild(b);
+    }
+  }
+  function otpValue() { return otpInputs().map(function (b) { return b.value; }).join(''); }
+  function otpSync() {
+    otpInputs().forEach(function (b) { b.classList.toggle('fill', !!b.value); });
+    $('#fCode').value = otpValue();
+    boxes.classList.remove('bad', 'good');
+    clearTimeout(otpT);
+    if (otpInputs().every(function (b) { return b.value; })) otpT = setTimeout(function () { if (!busy && !s2.hidden) s2.requestSubmit ? s2.requestSubmit() : $('#b2').click(); }, 450);
+  }
+  function otpFill(digits, from) {
+    digits = digits.replace(/\D/g, '').slice(0, 10);
+    if (!digits) return;
+    var need = (from || 0) + digits.length;
+    if (need > otpInputs().length && need <= 10) {           // a longer code than the boxes: grow to fit it
+      var keep = otpValue(); otpBuild(need); otpInputs().forEach(function (b, i) { b.value = keep[i] || ''; });
+    }
+    var ins = otpInputs();
+    for (var i = 0; i < digits.length && from + i < ins.length; i++) ins[from + i].value = digits[i];
+    var next = Math.min(from + digits.length, ins.length - 1);
+    ins[next].focus(); ins[next].select();
+    otpSync();
+  }
+  function otpReset() { otpBuild(OTP_LEN); $('#fCode').value = ''; boxes.classList.remove('bad', 'good'); }
+  boxes.addEventListener('input', function (e) {
+    var ins = otpInputs(), i = ins.indexOf(e.target); if (i < 0) return;
+    var v = e.target.value.replace(/\D/g, '');
+    e.target.value = '';
+    otpFill(v, i);
+    if (!v) otpSync();
+  });
+  boxes.addEventListener('focusin', function (e) { if (e.target.tagName === 'INPUT') e.target.select(); });
+  boxes.addEventListener('keydown', function (e) {
+    var ins = otpInputs(), i = ins.indexOf(e.target); if (i < 0) return;
+    if (/^\d$/.test(e.key) && i === ins.length - 1 && ins.length < 10 && ins.every(function (x) { return x.value; })) {
+      e.preventDefault(); otpFill(e.key, ins.length); return;   // an 8-digit code typed by hand: add a box
+    }
+    if (e.key === 'Backspace' && !e.target.value && i > 0) { e.preventDefault(); ins[i - 1].value = ''; ins[i - 1].focus(); otpSync(); }
+    else if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); ins[i - 1].focus(); }
+    else if (e.key === 'ArrowRight' && i < ins.length - 1) { e.preventDefault(); ins[i + 1].focus(); }
+  });
+  boxes.addEventListener('paste', function (e) {
+    var t = (e.clipboardData || window.clipboardData).getData('text') || '';
+    if (!/\d/.test(t)) return;
+    e.preventDefault();
+    otpInputs().forEach(function (b) { b.value = ''; });
+    otpFill(t, 0);
+  });
+  otpReset();
   function msg(el, text, kind) { el.textContent = text || ''; el.className = 'msg' + (kind ? ' ' + kind : ''); }
   function setBusy(btn, on, label) {
     busy = on; btn.disabled = on;
@@ -149,7 +252,7 @@
     nav.classList.remove('open');
     try {
       var kept = JSON.parse(localStorage.getItem(KEEP) || 'null');
-      if (kept) { $('#fName').value = kept.n || ''; $('#fEmail').value = kept.e || ''; $('#fCompany').value = kept.c || ''; $('#fDept').value = kept.d || ''; $('#fPurpose').value = kept.p || ''; }
+      if (kept) { $('#fName').value = kept.n || ''; $('#fEmail').value = kept.e || ''; $('#fCompany').value = kept.c || ''; setChip('fDept', kept.d); setChip('fPurpose', kept.p); }
     } catch (x) { /* storage blocked: start empty */ }
     msg($('#m1')); msg($('#m2'));
     show(1);
@@ -187,10 +290,11 @@
       company: $('#fCompany').value.trim(), dept: $('#fDept').value, purpose: $('#fPurpose').value
     };
     var m1 = $('#m1');
-    if (d.name.length < 2) { msg(m1, 'Please enter your full name.', 'err'); $('#fName').focus(); return; }
-    if (!EMAIL_RE.test(d.email)) { msg(m1, 'Please enter a valid e-mail address.', 'err'); $('#fEmail').focus(); return; }
-    if (!d.dept) { msg(m1, 'Please choose your department.', 'err'); $('#fDept').focus(); return; }
-    if (!d.purpose) { msg(m1, 'Please choose a purpose.', 'err'); $('#fPurpose').focus(); return; }
+    $$('#s1 .bad').forEach(function (x) { x.classList.remove('bad'); });
+    if (d.name.length < 2) { msg(m1, 'Please enter your full name.', 'err'); $('#fName').classList.add('bad'); $('#fName').focus(); return; }
+    if (!EMAIL_RE.test(d.email)) { msg(m1, 'Please enter a valid e-mail address.', 'err'); $('#fEmail').classList.add('bad'); $('#fEmail').focus(); return; }
+    if (!d.dept) { msg(m1, 'Please choose your department.', 'err'); $('.pick[data-for="fDept"]').classList.add('bad'); $('.pick[data-for="fDept"] button').focus(); return; }
+    if (!d.purpose) { msg(m1, 'Please choose a purpose.', 'err'); $('.pick[data-for="fPurpose"]').classList.add('bad'); $('.pick[data-for="fPurpose"] button').focus(); return; }
     if (!$('#fAgree').checked) { msg(m1, 'Please tick the box to agree.', 'err'); return; }
     try { localStorage.setItem(KEEP, JSON.stringify({ n: d.name, e: d.email, c: d.company, d: d.dept, p: d.purpose })); } catch (x) { /* ignore */ }
     data = d;
@@ -199,9 +303,9 @@
     sendCode().then(function () {
       setBusy(b, false);
       $('#sentTo').textContent = d.email;
-      $('#fCode').value = ''; msg($('#m2'));
+      otpReset(); msg($('#m2'));
       show(2); startCooldown();
-      setTimeout(function () { $('#fCode').focus(); }, 50);
+      setTimeout(function () { otpInputs()[0].focus(); }, 50);
     }).catch(function (err) { setBusy(b, false); msg(m1, friendly(err), 'err'); });
   });
 
@@ -217,11 +321,12 @@
   function startCooldown() {
     var btn = $('#resend'), left = 60;
     clearInterval(cooldownT);
-    btn.disabled = true; btn.textContent = 'Resend code (' + left + 's)';
+    var t = function () { return 'Resend in 0:' + (left < 10 ? '0' : '') + left; };
+    btn.disabled = true; btn.textContent = t();
     cooldownT = setInterval(function () {
       left -= 1;
       if (left <= 0) { clearInterval(cooldownT); btn.disabled = false; btn.textContent = 'Resend code'; }
-      else btn.textContent = 'Resend code (' + left + 's)';
+      else btn.textContent = t();
     }, 1000);
   }
   $('#resend').addEventListener('click', function () {
@@ -231,14 +336,14 @@
       .catch(function (err) { msg($('#m2'), friendly(err), 'err'); });
   });
   $('#back').addEventListener('click', function () { if (!busy) { show(1); $('#fEmail').focus(); } });
-  $('#fCode').addEventListener('input', function () { this.value = this.value.replace(/\D/g, '').slice(0, 10); });
 
   // step 2: verify code -> save details -> download
   s2.addEventListener('submit', function (e) {
     e.preventDefault();
     if (busy) return;
-    var code = $('#fCode').value.trim(), m2 = $('#m2'), b = $('#b2');
-    if (code.length < 6) { msg(m2, 'Enter the code from the e-mail.', 'err'); $('#fCode').focus(); return; }
+    clearTimeout(otpT);
+    var code = otpValue(), m2 = $('#m2'), b = $('#b2');
+    if (code.length < 6) { msg(m2, 'Enter the code from the e-mail.', 'err'); var empty = otpInputs().filter(function (x) { return !x.value; })[0]; if (empty) empty.focus(); return; }
     setBusy(b, true, 'Checking…'); msg(m2);
     var client;
     loadSupabase().then(function (c) {
@@ -255,16 +360,21 @@
     }).then(function (rel) {
       client.auth.signOut({ scope: 'local' }).catch(function () {});
       setBusy(b, false);
-      startDownload(rel);
+      boxes.classList.add('good');
+      setTimeout(function () { startDownload(rel); }, 350);
     }).catch(function (err) {
       setBusy(b, false);
       msg(m2, friendly(err), 'err');
+      if (/wrong or has expired/.test(friendly(err))) {
+        boxes.classList.remove('bad'); void boxes.offsetWidth; boxes.classList.add('bad');
+        var ins = otpInputs(); ins[ins.length - 1].focus(); ins[ins.length - 1].select();
+      }
     });
   });
 
   function startDownload(rel) {
     var url = rel && rel.url ? rel.url : FALLBACK_URL;
-    $('#fileName').textContent = rel && rel.file ? rel.file : 'BIMNEXUS setup';
+    $('#fileName').textContent = (rel && rel.file ? rel.file : 'BIMNEXUS setup') + (rel && rel.size ? ' · ' + Math.round(rel.size / 1048576) + ' MB' : '');
     $('#again').href = url;
     show(3);
     if (rel && rel.url) window.location.href = url;          // GitHub sends the .exe as a download; this page stays open

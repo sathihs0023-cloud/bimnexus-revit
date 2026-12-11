@@ -60,8 +60,53 @@
   textarea { min-height: 70px; resize: vertical; }
   label.l { display: grid; gap: 5px; font-size: 12px; color: var(--muted); }
   /* ---------- login ---------- */
-  .login { min-height: 100%; display: grid; place-items: center; padding: 24px; }
-  .login .card { width: min(400px, 100%); display: grid; gap: 14px; padding: 28px; }
+  .login { position: relative; overflow: hidden; min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+  .login .card { width: min(420px, 100%); display: grid; gap: 16px; padding: 32px; position: relative; z-index: 1; border-radius: 22px;
+    background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%); box-shadow: 0 30px 70px rgba(8, 60, 140, .18), inset 0 1px 0 rgba(255,255,255,.5); }
+  .login h1 { font-size: 27px; font-weight: 700; letter-spacing: -.02em; }
+  .login .lead { color: var(--muted); margin: 4px 0 0; }
+  .login .lead b { color: var(--fg); font-weight: 600; }
+  .orbs { position: absolute; inset: 0; pointer-events: none; }
+  .orbs i { position: absolute; border-radius: 50%; animation: orb 10s ease-in-out infinite;
+    background: radial-gradient(circle at 32% 28%, #fff 0%, #A9D6FF 16%, #2E8FFF 52%, #0A4FB8 100%);
+    box-shadow: inset -12px -16px 32px rgba(4, 36, 100, .35), 0 24px 50px rgba(8, 124, 245, .28); }
+  .orbs i.c { background: radial-gradient(circle at 32% 28%, #fff 0%, #C4F3FF 18%, #35C5F4 56%, #0E7FB8 100%); box-shadow: inset -10px -14px 28px rgba(4, 70, 110, .3), 0 20px 44px rgba(53, 197, 244, .28); }
+  .orbs .o1 { width: 130px; height: 130px; left: 11%; top: 18%; }
+  .orbs .o2 { width: 58px; height: 58px; right: 23%; top: 12%; animation-delay: -3s; }
+  .orbs .o3 { width: 190px; height: 190px; right: 8%; bottom: 10%; animation-delay: -6s; animation-duration: 13s; }
+  .orbs .o4 { width: 44px; height: 44px; left: 21%; bottom: 17%; animation-delay: -1.5s; animation-duration: 8s; }
+  .orbs .o5 { width: 26px; height: 26px; left: 46%; top: 8%; animation-delay: -4s; animation-duration: 7s; }
+  @keyframes orb { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(6px, -16px); } }
+  :root[data-theme="dark"] .orbs i { opacity: .8; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .orbs i { opacity: .8; } }
+  .fl { display: grid; gap: 2px; border: 1px solid var(--line); background: var(--field); border-radius: 12px; padding: 8px 14px 9px; cursor: text; transition: border-color .15s, box-shadow .15s; }
+  .fl:focus-within { border-color: var(--primary); box-shadow: 0 0 0 4px var(--primary-soft); }
+  .fl > span { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; }
+  .fl input { border: 0 !important; background: transparent !important; padding: 0 !important; box-shadow: none !important; font-size: 15px; }
+  .btn.big { width: 100%; justify-content: center; height: 46px; border-radius: 12px; border: 0; color: #fff; font-weight: 600; font-size: 15px;
+    background: linear-gradient(135deg, #0A5FD0 0%, #087CF5 55%, #35C5F4 100%); box-shadow: 0 10px 26px rgba(8, 124, 245, .32); transition: transform .15s, box-shadow .15s; }
+  .btn.big:hover { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(8, 124, 245, .38); }
+  .btn.big:disabled { opacity: .75; transform: none; }
+  .spin { display: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.45); border-top-color: #fff; animation: spin .7s linear infinite; }
+  .btn.loading .spin { display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .otp { display: grid; grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); gap: 8px; }
+  .otp input { height: 56px; padding: 0 !important; text-align: center; font: 650 23px/1 var(--mono); border-radius: 12px; border: 1px solid var(--line); background: var(--field); caret-color: var(--primary); }
+  .otp input.f { border-color: color-mix(in srgb, var(--primary) 55%, var(--line)); }
+  .otp.shake { animation: shake .4s; }
+  @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+  .lrow { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .link { border: 0; background: none; padding: 0; color: var(--primary); cursor: pointer; font-size: 13px; }
+  .link:disabled { color: var(--muted); cursor: default; }
+  .link:hover:not(:disabled) { text-decoration: underline; }
+  .step { display: grid; gap: 16px; animation: stepIn .3s ease both; }
+  @keyframes stepIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+  .lfoot { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 14px; }
+  .lfoot svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .lver { position: absolute; left: 0; right: 0; bottom: 16px; text-align: center; font-size: 12px; color: var(--muted); z-index: 1; }
+  .lver a { color: inherit; }
+  .login .brand { font-size: 15px; }
+  .login .brand .thin { font-weight: 400; opacity: .7; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .02em; }
   .mark { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #087CF5, #35C5F4); display: grid; place-items: center; color: #fff; font-weight: 800; flex: none; overflow: hidden; }
   .mark.img { background: transparent; }
@@ -291,7 +336,7 @@
     .top input[type=search] { width: 100%; order: 5; }
     .content { padding: 16px; }
   }
-  @media (prefers-reduced-motion: reduce) { aside.side { transition: none; } .content > section > *, .chart polyline.draw, .skel { animation: none !important; } .ring circle.arc, .qa, .hbtn { transition: none; } .kpi, .meter i { transition: none; } .chart polyline.draw { stroke-dashoffset: 0; } }
+  @media (prefers-reduced-motion: reduce) { aside.side { transition: none; } .content > section > *, .chart polyline.draw, .skel, .orbs i, .step, .otp.shake, .spin { animation: none !important; } .ring circle.arc, .qa, .hbtn { transition: none; } .kpi, .meter i { transition: none; } .chart polyline.draw { stroke-dashoffset: 0; } }
 </style>
 </head>
 <body>
@@ -317,29 +362,37 @@
 
 <!-- ===================== sign in ===================== -->
 <section id="loginView" class="login hidden">
+  <div class="orbs" aria-hidden="true"><i class="o1"></i><i class="o2 c"></i><i class="o3"></i><i class="o4 c"></i><i class="o5"></i></div>
   <div class="card">
-    <div class="brand"><div class="mark">B</div><span>BIMNEXUS Admin</span></div>
-    <div><h1 style="font-size:20px">Sign in</h1><div class="muted">We'll email you a 6-digit code.</div></div>
-    <div id="connBox" class="hidden" style="display:grid;gap:10px">
-      <label class="l">Project URL<input id="cUrl" type="text" placeholder="https://xxxx.supabase.co"></label>
-      <label class="l">Publishable key<input id="cKey" type="text" placeholder="sb_publishable_…" autocomplete="off"></label>
+    <div class="brand"><div class="mark">B</div><span>BIMNEXUS <span class="thin">Admin</span></span></div>
+    <div class="step" id="stepEmail">
+      <div><h1>Welcome back</h1><p class="lead">Sign in to the BIMNEXUS admin console. We'll email you a code – no password.</p></div>
+      <div id="connBox" class="hidden" style="display:grid;gap:10px">
+        <label class="fl"><span>Project URL</span><input id="cUrl" type="text" placeholder="https://xxxx.supabase.co"></label>
+        <label class="fl"><span>Publishable key</span><input id="cKey" type="text" placeholder="sb_publishable_…" autocomplete="off"></label>
+      </div>
+      <label class="fl"><span>Email <button type="button" class="link hidden" id="lNotYou" style="font-size:11.5px">Not you?</button></span><input id="lEmail" type="email" autocomplete="email" placeholder="you@example.com"></label>
+      <button class="btn big" id="lSend"><i class="spin"></i><span>Send code</span></button>
     </div>
-    <label class="l">Email<input id="lEmail" type="email" autocomplete="email" placeholder="you@example.com"></label>
-    <button class="btn primary" id="lSend" style="justify-content:center">Send code</button>
-    <div id="codeBox" class="hidden" style="display:grid;gap:10px">
-      <label class="l">Code from the email<input id="lCode" type="text" inputmode="numeric" maxlength="10" autocomplete="one-time-code" placeholder="123456"></label>
-      <button class="btn primary" id="lVerify" style="justify-content:center">Sign in</button>
+    <div class="step hidden" id="codeBox">
+      <div><h1>Check your email</h1><p class="lead">We sent a code to <b id="lTo"></b>. It can take a minute – check spam too.</p></div>
+      <div class="otp" id="otp" role="group" aria-label="Code from the email"></div>
+      <input type="hidden" id="lCode">
+      <button class="btn big" id="lVerify"><i class="spin"></i><span>Sign in</span></button>
+      <div class="lrow"><button type="button" class="link" id="lResend" disabled>Resend code</button><button type="button" class="link" id="lBack">Use a different email</button></div>
     </div>
-    <div class="msg" id="lMsg"></div>
+    <div class="msg" id="lMsg" role="status" aria-live="polite"></div>
+    <div class="lfoot"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Admins only · secured by an email code</div>
   </div>
+  <div class="lver" id="lVer"></div>
 </section>
 
 <section id="noAccess" class="login hidden">
+  <div class="orbs" aria-hidden="true"><i class="o1"></i><i class="o2 c"></i><i class="o3"></i><i class="o4 c"></i></div>
   <div class="card">
-    <div class="brand"><div class="mark">B</div><span>BIMNEXUS Admin</span></div>
-    <h1 style="font-size:20px">No access</h1>
-    <p class="muted" style="margin:0">This account is not a BIMNEXUS admin. Ask an admin to add you under Team.</p>
-    <button class="btn" id="naOut">Sign out</button>
+    <div class="brand"><div class="mark">B</div><span>BIMNEXUS <span class="thin">Admin</span></span></div>
+    <div><h1>No access</h1><p class="lead">This account is not a BIMNEXUS admin. Ask an admin to add you under Team.</p></div>
+    <button class="btn big" id="naOut"><span>Sign out</span></button>
   </div>
 </section>
 
@@ -678,37 +731,122 @@
       }
     });
   }
-  function showLogin() { show('loginView', true); show('app', false); show('noAccess', false); setTimeout(() => $('lEmail').focus(), 50); }
+  function showLogin() {
+    show('loginView', true); show('app', false); show('noAccess', false);
+    show('lNotYou', !!$('lEmail').value);
+    setTimeout(() => (codeOpen() ? firstEmptyBox() : $('lEmail')).focus(), 50);
+    loginVersion();
+  }
   const lMsg = (t, cls) => { $('lMsg').textContent = t; $('lMsg').className = 'msg' + (cls ? ' ' + cls : ''); };
+  const busy = (btn, on, label) => { btn.disabled = on; btn.classList.toggle('loading', on); if (label) btn.querySelector('span').textContent = label; };
+  const codeOpen = () => !$('codeBox').classList.contains('hidden');
+  // "a•••••@example.com": the full address never sits on screen during a screen share
+  const maskMail = (e) => { const [u, d] = String(e).split('@'); return d ? (u.slice(0, 1) + '•••••@' + d) : e; };
+  // footer: BIMNEXUS version from GitHub (same call the website makes), once
+  let verAsked = false;
+  function loginVersion() {
+    if (verAsked) return; verAsked = true;
+    fetch('https://api.github.com/repos/' + REPO + '/releases/latest').then((r) => r.ok ? r.json() : null).then((d) => {
+      const v = d && String(d.tag_name || '').replace(/^v/i, '');
+      $('lVer').replaceChildren(...[v ? 'BIMNEXUS v' + v + ' · ' : 'BIMNEXUS · ', h('a', { href: '../', text: 'Website' })]);
+    }).catch(() => $('lVer').replaceChildren('BIMNEXUS · ', h('a', { href: '../', text: 'Website' })));
+  }
 
-  $('lSend').onclick = async () => {
+  // ---- code boxes: one digit each; typing moves on, paste fills all, the last digit signs in
+  let OTP_N = 6;
+  const boxes = () => [...$('otp').querySelectorAll('input')];
+  const firstEmptyBox = () => boxes().find((b) => !b.value) || boxes()[OTP_N - 1] || $('lEmail');
+  function syncCode() { const c = boxes().map((b) => b.value).join(''); $('lCode').value = c; boxes().forEach((b) => b.classList.toggle('f', !!b.value)); return c; }
+  function fillCode(digits) {
+    if (digits.length > OTP_N && digits.length <= 10) buildOtp(digits.length);   // a project set to 8-digit codes still works
+    boxes().forEach((b, i) => { b.value = digits[i] || ''; });
+    const c = syncCode(); firstEmptyBox().focus();
+    if (c.length === OTP_N) $('lVerify').click();
+  }
+  function buildOtp(n) {
+    OTP_N = n; const o = $('otp'); o.style.setProperty('--n', n); o.replaceChildren();
+    for (let i = 0; i < n; i++) {
+      const b = h('input', { type: 'text', inputmode: 'numeric', maxlength: i === 0 ? 10 : 1, autocomplete: i === 0 ? 'one-time-code' : 'off', 'aria-label': 'Digit ' + (i + 1) + ' of ' + n });
+      b.addEventListener('input', () => {
+        const d = b.value.replace(/\D/g, '');
+        if (d.length > 1) { fillCode(d); return; }           // browser autofill of the whole code into one box
+        b.value = d; syncCode();
+        if (d && i < OTP_N - 1) boxes()[i + 1].focus();
+        if (syncCode().length === OTP_N) $('lVerify').click();
+      });
+      b.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' && !b.value && i > 0) { const p = boxes()[i - 1]; p.value = ''; syncCode(); p.focus(); e.preventDefault(); }
+        else if (e.key === 'ArrowLeft' && i > 0) boxes()[i - 1].focus();
+        else if (e.key === 'ArrowRight' && i < OTP_N - 1) boxes()[i + 1].focus();
+        else if (e.key === 'Enter') $('lVerify').click();
+      });
+      b.addEventListener('paste', (e) => { const d = ((e.clipboardData || window.clipboardData).getData('text') || '').replace(/\D/g, ''); if (d) { e.preventDefault(); fillCode(d.slice(0, 10)); } });
+      b.addEventListener('focus', () => b.select());
+      o.append(b);
+    }
+  }
+  const shakeOtp = () => { const o = $('otp'); o.classList.remove('shake'); void o.offsetWidth; o.classList.add('shake'); };
+
+  // ---- resend: Supabase allows a new code only after a short wait, so the button counts down first
+  let resendT = null;
+  function startResend(sec) {
+    clearInterval(resendT); const r = $('lResend'); let left = sec;
+    const tick = () => { if (left <= 0) { clearInterval(resendT); r.disabled = false; r.textContent = 'Resend code'; return; } r.disabled = true; r.textContent = 'Resend code in ' + left + ' s'; left--; };
+    tick(); resendT = setInterval(tick, 1000);
+  }
+  function showStep(code) {
+    show('stepEmail', !code); show('codeBox', code);
+    // re-run the slide-in
+    const el = $(code ? 'codeBox' : 'stepEmail'); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  }
+
+  async function sendCode(again) {
     const email = $('lEmail').value.trim();
-    if (!email) { lMsg('Type your email.', 'err'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { lMsg('Type a valid email address.', 'err'); showStep(false); $('lEmail').focus(); return; }
     if (!sb) {
       const url = $('cUrl').value.trim().replace(/\/+$/, ''), key = $('cKey').value.trim();
       if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)) { lMsg('The URL looks like https://xxxx.supabase.co', 'err'); return; }
       if (!key || /^sb_secret_/i.test(key) || /service_role/i.test(key)) { lMsg('Paste the publishable key (never a secret key).', 'err'); return; }
       store.set('url', url); store.set('key', key); connect(url, key);
     }
-    $('lSend').disabled = true; lMsg('Sending…');
+    const btn = again ? $('lResend') : $('lSend');
+    if (again) { btn.disabled = true; btn.textContent = 'Sending…'; } else busy(btn, true, 'Sending…');
+    lMsg('');
     const redirect = location.protocol === 'https:' ? location.origin + location.pathname : undefined;
     const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: redirect } });
-    $('lSend').disabled = false;
-    if (error) { lMsg(/signups not allowed/i.test(error.message) ? 'This email has no account. Ask an admin.' : error.message, 'err'); return; }
+    if (!again) busy(btn, false, 'Send code');
+    if (error) {
+      if (again) startResend(30);
+      lMsg(/signups not allowed/i.test(error.message) ? 'This email has no account. Ask an admin.'
+        : /rate|security purposes|after \d+ seconds|too many/i.test(error.message) ? 'Please wait a moment before asking for a new code.' : error.message, 'err');
+      return;
+    }
     store.set('email', email);
-    lMsg('Sent. Type the code from the email (or click its sign-in link).', 'ok');
-    show('codeBox', true); $('lCode').focus();
-  };
-  $('lEmail').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('lSend').click(); });
-  $('lCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('lVerify').click(); });
+    $('lTo').textContent = maskMail(email);
+    if (!again || !boxes().length) buildOtp(6); else { boxes().forEach((b) => { b.value = ''; }); syncCode(); }
+    showStep(true); startResend(60);
+    lMsg(again ? 'New code sent. Use the newest email.' : 'Code sent. You can also click the sign-in link in the email.', 'ok');
+    setTimeout(() => firstEmptyBox().focus(), 60);
+  }
+  $('lSend').onclick = () => sendCode(false);
+  $('lResend').onclick = () => sendCode(true);
+  $('lBack').onclick = () => { clearInterval(resendT); showStep(false); lMsg(''); $('lEmail').select(); $('lEmail').focus(); };
+  $('lNotYou').onclick = () => { $('lEmail').value = ''; store.set('email', ''); show('lNotYou', false); $('lEmail').focus(); };
+  $('lEmail').addEventListener('input', () => show('lNotYou', false));
+  $('lEmail').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendCode(false); });
+  let verifying = false;
   $('lVerify').onclick = async () => {
-    const email = $('lEmail').value.trim(), token = $('lCode').value.trim();
-    if (!token) return;
-    $('lVerify').disabled = true;
+    if (verifying) return;
+    const email = $('lEmail').value.trim(), token = syncCode();
+    if (token.length < OTP_N) { lMsg('Type all ' + OTP_N + ' digits of the code.', 'err'); shakeOtp(); firstEmptyBox().focus(); return; }
+    verifying = true; busy($('lVerify'), true, 'Signing in…'); lMsg('');
     const { data, error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
-    $('lVerify').disabled = false;
-    if (error) { lMsg(error.message, 'err'); return; }
-    $('lCode').value = ''; afterLogin(data.session);
+    verifying = false; busy($('lVerify'), false, 'Sign in');
+    if (error) {
+      lMsg(/expired|invalid|otp/i.test(error.message) ? 'That code is wrong or has expired. Check the newest email, or resend.' : error.message, 'err');
+      shakeOtp(); boxes().forEach((b) => { b.value = ''; }); syncCode(); boxes()[0].focus(); return;
+    }
+    clearInterval(resendT); boxes().forEach((b) => { b.value = ''; }); syncCode(); afterLogin(data.session);
   };
   const signOut = async () => { await sb.auth.signOut(); location.reload(); };
   $('naOut').onclick = signOut; $('pfOut').onclick = signOut;
